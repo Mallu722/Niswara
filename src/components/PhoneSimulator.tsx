@@ -82,6 +82,12 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
   const [micStatus, setMicStatus] = useState<'STANDBY' | 'LISTENING' | 'ERROR'>('STANDBY');
   const [phraseStrength, setPhraseStrength] = useState<PhraseStrengthResult | null>(null);
 
+  // Privacy-first listening mode:
+  // TAP_TO_TALK (Default): Mic stays 100% OFF until user clicks "Tap to Talk"
+  // CONTINUOUS: Optional high-risk walk patrol mode
+  const [listenMode, setListenMode] = useState<'TAP_TO_TALK' | 'CONTINUOUS'>('TAP_TO_TALK');
+  const [isTapTalking, setIsTapTalking] = useState(false);
+
   // Contact add drawer state
   const [showAddContact, setShowAddContact] = useState(false);
   const [newContactName, setNewContactName] = useState('');
@@ -113,10 +119,16 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
     }
   }, [shieldState]);
 
-  // Privacy Rule: The mic ONLY listens when Armed or during active phrase recording.
-  // When Disarmed or app tab hidden, speech recognition is completely halted!
+  // Privacy Rule: The mic ONLY listens when:
+  // 1. In TAP_TO_TALK mode: when user has tapped "Tap to Talk" (isTapTalking is true)
+  // 2. In CONTINUOUS mode: when explicitly armed for a high-risk walk
+  // When idle, the mic is completely OFF and asleep.
   useEffect(() => {
-    if (shieldState === 'ARMED_CAMOUFLAGE' || shieldState === 'PRE_BUFFER') {
+    const shouldListen =
+      (shieldState === 'ARMED_CAMOUFLAGE' || shieldState === 'PRE_BUFFER') &&
+      (listenMode === 'CONTINUOUS' || isTapTalking);
+
+    if (shouldListen) {
       speechEngine.setLanguage(selectedLanguage);
       const started = speechEngine.start(
         (transcript, _isFinal) => {
@@ -129,6 +141,9 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
 
           if (match.status === 'TRIGGER') {
             triggerEmergency('VOICE_PHRASE', transcript, match.score);
+            if (listenMode === 'TAP_TO_TALK') {
+              setIsTapTalking(false);
+            }
           } else if (match.status === 'PRE_BUFFER' && shieldState !== 'PRE_BUFFER') {
             setShieldState('PRE_BUFFER');
           }
@@ -149,7 +164,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
       speechEngine.stop();
       setMicStatus('STANDBY');
     }
-  }, [shieldState, selectedLanguage, secretPhrase, onTranscriptRecorded, triggerEmergency, setShieldState]);
+  }, [shieldState, selectedLanguage, secretPhrase, onTranscriptRecorded, triggerEmergency, setShieldState, listenMode, isTapTalking]);
 
   // Pre-buffer 15-second false-alarm countdown management
   useEffect(() => {
@@ -670,7 +685,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                 <span className="text-xs text-slate-500 mt-1">{currentDate || 'Fri, 27 Nov'}</span>
               </div>
 
-              {/* Center Area: True Zero-Light Camouflage */}
+              {/* Center Area: True Zero-Light Camouflage / Tap-to-Talk */}
               <div className="flex flex-col items-center justify-center my-auto text-center px-2">
                 {shieldState === 'PRE_BUFFER' ? (
                   <div className="p-3 rounded-2xl bg-amber-950/30 border border-amber-600/40 text-amber-300 animate-pulse w-full max-w-[260px]">
@@ -693,14 +708,84 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                     </span>
                   </div>
                 ) : (
-                  <div className="flex flex-col items-center text-slate-600">
-                    <ShieldCheck className="w-6 h-6 text-slate-700 mb-1" />
-                    <span className="text-[11px] text-slate-500 font-medium">
-                      {currentUser?.name || 'User'}’s Shield Armed in Pocket
-                    </span>
-                    <span className="text-[9px] text-slate-700 mt-0.5">
-                      Mic active ONLY while open & armed
-                    </span>
+                  <div className="flex flex-col items-center w-full">
+                    {/* Mode Selector Pill */}
+                    <div className="flex items-center p-0.5 rounded-full bg-slate-900 border border-slate-800 text-[10px] mb-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setListenMode('TAP_TO_TALK');
+                          setIsTapTalking(false);
+                        }}
+                        className={`px-2.5 py-0.5 rounded-full transition font-medium ${
+                          listenMode === 'TAP_TO_TALK'
+                            ? 'bg-emerald-600 text-white shadow-sm'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Tap-to-Talk
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setListenMode('CONTINUOUS');
+                          setIsTapTalking(false);
+                        }}
+                        className={`px-2.5 py-0.5 rounded-full transition font-medium ${
+                          listenMode === 'CONTINUOUS'
+                            ? 'bg-amber-600/80 text-white shadow-sm'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Continuous
+                      </button>
+                    </div>
+
+                    {listenMode === 'TAP_TO_TALK' ? (
+                      /* Big Privacy-First Tap-to-Talk Button */
+                      <div className="flex flex-col items-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isTapTalking) {
+                              setIsTapTalking(false);
+                            } else {
+                              setIsTapTalking(true);
+                            }
+                          }}
+                          className={`w-20 h-20 rounded-full flex flex-col items-center justify-center transition-all duration-300 shadow-xl ${
+                            isTapTalking
+                              ? 'bg-red-600 text-white shadow-red-900/60 scale-105 animate-pulse'
+                              : 'bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border-2 border-emerald-500/50 hover:border-emerald-400'
+                          }`}
+                        >
+                          <Mic className={`w-7 h-7 ${isTapTalking ? 'animate-bounce' : ''}`} />
+                          <span className="text-[9px] font-bold mt-1 uppercase tracking-wider">
+                            {isTapTalking ? 'Stop' : 'Tap & Speak'}
+                          </span>
+                        </button>
+
+                        <span className="text-[10px] font-medium text-slate-400 mt-2.5">
+                          {isTapTalking ? '🎙️ Mic Open: Speak your phrase...' : '🔒 Mic is OFF (100% Private)'}
+                        </span>
+                        <span className="text-[9px] text-slate-500 max-w-[220px] text-center mt-0.5">
+                          {isTapTalking
+                            ? 'Say your covert phrase or safe-word now'
+                            : 'Zero listening unless you tap this button'}
+                        </span>
+                      </div>
+                    ) : (
+                      /* Continuous / Walk Mode Card */
+                      <div className="flex flex-col items-center text-slate-600 py-2">
+                        <ShieldCheck className="w-8 h-8 text-amber-500/80 mb-1" />
+                        <span className="text-[11px] text-slate-300 font-medium">
+                          Active High-Risk Patrol
+                        </span>
+                        <span className="text-[9px] text-amber-400/80 mt-0.5">
+                          Listening for covert phrase continuously
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

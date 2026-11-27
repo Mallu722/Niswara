@@ -452,9 +452,8 @@ export function App() {
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
             <span className="text-[11px]">
-              <strong>DPDP Rules 2025 Guarantee:</strong> Wake-phrase detection runs{' '}
-              <span className="text-emerald-300 font-semibold">100% locally on-device</span>.
-              Zero audio leaves your phone unless an emergency triggers.
+              <strong>DPDP Rules 2025 Privacy Guarantee:</strong> Zero background listening.
+              The mic is <span className="text-emerald-300 font-semibold">100% asleep</span> until you tap to talk.
             </span>
             <button
               onClick={() => setIsDpdpModalOpen(true)}

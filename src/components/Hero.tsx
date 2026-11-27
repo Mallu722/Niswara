@@ -90,8 +90,8 @@ export const Hero: React.FC<HeroProps> = ({ onTryClick }) => {
         <div className="mt-8 max-w-xl mx-auto p-3 bg-emerald-950/20 border border-emerald-500/30 rounded-2xl flex items-center justify-center gap-2.5 text-xs text-emerald-200">
           <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
           <span>
-            <strong>Live Mic Ready:</strong> Speak naturally into your microphone or use 1-click
-            presets below to see Indian Phonetic Matching in action.
+            <strong>100% Privacy-First Mode:</strong> The mic never listens in secret. Simply
+            tap the <strong>"Tap &amp; Speak"</strong> button whenever you want to talk, or use the 1-click presets below.
           </span>
         </div>
       </div>
