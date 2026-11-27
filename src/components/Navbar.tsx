@@ -68,12 +68,15 @@ export const Navbar: React.FC<NavbarProps> = ({
           <a href="#how-it-works" className="hover:text-emerald-400 transition">
             How It Works
           </a>
+          <a href="#legal-standards" className="hover:text-emerald-400 transition">
+            Indian Legal Standards
+          </a>
           <a href="#why-niswara-wins" className="hover:text-emerald-400 transition">
             Why Niswara Wins
           </a>
           <div className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-emerald-950/40 border border-emerald-800/40 text-emerald-300">
             <Lock className="w-3 h-3 text-emerald-400" />
-            <span>Privacy Guard Active</span>
+            <span>DPDP 2025 Compliant</span>
           </div>
         </nav>
 

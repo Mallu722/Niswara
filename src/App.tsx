@@ -8,6 +8,7 @@ import {
   ExternalLink,
   User,
   ShieldCheck,
+  FileCheck2,
 } from 'lucide-react';
 import type {
   IncidentLog,
@@ -23,18 +24,33 @@ import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { PhoneSimulator } from './components/PhoneSimulator';
 import { FamilyDashboard } from './components/FamilyDashboard';
+import { LegalStandardsHub } from './components/LegalStandardsHub';
 import { HowItWorks } from './components/HowItWorks';
 import { CompetitorTable } from './components/CompetitorTable';
 import { AuthModal } from './components/AuthModal';
+import { DpdpConsentModal } from './components/DpdpConsentModal';
+import { BsaEvidenceModal } from './components/BsaEvidenceModal';
 import { audioEngine } from './utils/audioEngine';
 import { extractThreatKeywords } from './utils/phoneticMatcher';
 import { storageService } from './services/storageService';
 import { locationService } from './services/locationService';
+import {
+  generateBsa63Certificate,
+  formatErss112Packet,
+  type Bsa63Certificate,
+  type Erss112DispatchPacket,
+} from './utils/cryptoLegalEngine';
 
 export function App() {
   // Authentication & Current User State
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => storageService.getCurrentUser());
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isDpdpModalOpen, setIsDpdpModalOpen] = useState(false);
+  const [isBsaModalOpen, setIsBsaModalOpen] = useState(false);
+
+  // Legal Samples for Preview
+  const [previewCert, setPreviewCert] = useState<Bsa63Certificate | null>(null);
+  const [previewErss, setPreviewErss] = useState<Erss112DispatchPacket | null>(null);
 
   // Shield & Alert States
   const [shieldState, setShieldState] = useState<ShieldState>('ARMED_CAMOUFLAGE');
@@ -153,7 +169,6 @@ export function App() {
         setPreBufferCountdown((prev) => {
           if (prev <= 1) {
             clearInterval(preBufferIntervalRef.current!);
-            // Silent clearing: no distress words heard -> return to armed state
             setShieldState('ARMED_CAMOUFLAGE');
             return 15;
           }
@@ -193,6 +208,43 @@ export function App() {
     setIncidentLogs([]);
   };
 
+  // DPDP One-Tap Erase All Data Handler
+  const handleDpdpEraseAll = () => {
+    storageService.dpdpEraseAllData();
+    setCurrentUser(null);
+    setIncidentLogs([]);
+    alert(
+      'DPDP Act 2023 Statutory Erase Complete: All profiles, custom voice phrases, emergency contacts, and incident logs have been permanently erased from local storage.'
+    );
+  };
+
+  // Open Legal Inspection Modal
+  const handleOpenLegalSample = async () => {
+    const cert = await generateBsa63Certificate({
+      incidentId: incidentLogs[0]?.id || 'SAMPLE-LEGAL-2026',
+      userName: currentUser?.name || 'Ananya Sharma',
+      userPhone: currentUser?.phone || '+91 98231 44521',
+      triggerText: secretPhrase,
+      triggerSource: 'VOICE_PHRASE',
+      location: currentLocation,
+      transcriptsText: transcripts.map((t) => t.text).join(' '),
+    });
+    setPreviewCert(cert);
+
+    const packet = await formatErss112Packet({
+      incidentId: incidentLogs[0]?.id || 'SAMPLE-LEGAL-2026',
+      user: currentUser,
+      location: currentLocation,
+      triggerText: secretPhrase,
+      triggerSource: 'VOICE_PHRASE',
+      acousticLevel: currentDb,
+      threatKeywords: ['bachao', 'ruk'],
+    });
+    setPreviewErss(packet);
+
+    setIsBsaModalOpen(true);
+  };
+
   // Add transcript record
   const handleTranscriptRecorded = (text: string, isUser: boolean) => {
     if (!text) return;
@@ -216,7 +268,6 @@ export function App() {
 
     setTranscripts((prev) => [...prev.slice(-30), newItem]);
 
-    // If pre-buffer was active and a distress word is heard, escalate to full emergency!
     if (shieldState === 'PRE_BUFFER' && hasThreat) {
       triggerEmergency('VOICE_PHRASE', text, 0.95);
     }
@@ -246,7 +297,6 @@ export function App() {
       location: currentLocation,
     };
 
-    // Save persistently per user in storage
     const updatedList = storageService.saveIncident(newLog);
     setIncidentLogs(updatedList);
   };
@@ -267,7 +317,6 @@ export function App() {
     }
   };
 
-  // Acknowledge Rescue Action
   const handleAcknowledgeRescue = () => {
     confetti({
       particleCount: 100,
@@ -304,24 +353,32 @@ export function App() {
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
             <span className="text-[11px]">
-              <strong>Strict Privacy Guarantee:</strong> Niswara monitors microphone audio{' '}
-              <span className="text-emerald-300 font-semibold">ONLY when the app is open and armed</span>.
-              Zero audio is ever recorded during your personal life, and no recordings leave your device.
+              <strong>DPDP Rules 2025 Guarantee:</strong> Wake-phrase detection runs{' '}
+              <span className="text-emerald-300 font-semibold">100% locally on-device</span>.
+              Zero audio leaves your phone unless an emergency triggers.
             </span>
-          </div>
-          {currentUser ? (
-            <div className="flex items-center gap-2 text-[11px] text-slate-400 shrink-0">
-              <User className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Logged in as: <strong className="text-slate-200">{currentUser.name}</strong></span>
-            </div>
-          ) : (
             <button
-              onClick={() => setIsAuthModalOpen(true)}
-              className="text-[11px] text-emerald-400 hover:text-emerald-300 font-semibold underline shrink-0"
+              onClick={() => setIsDpdpModalOpen(true)}
+              className="text-[10px] text-emerald-400 hover:text-emerald-300 underline font-semibold ml-1 shrink-0"
             >
-              Sign In to save your private phrases & contacts
+              Statutory Disclosure
             </button>
-          )}
+          </div>
+          <div className="flex items-center gap-3 text-[11px] text-slate-400 shrink-0">
+            <button
+              onClick={handleOpenLegalSample}
+              className="flex items-center gap-1 text-slate-300 hover:text-white"
+            >
+              <FileCheck2 className="w-3.5 h-3.5 text-blue-400" />
+              <span>BSA 2023 Sec 63(4) Evidence</span>
+            </button>
+            {currentUser && (
+              <div className="flex items-center gap-1.5 text-slate-400">
+                <User className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="text-slate-200 font-medium">{currentUser.name}</span>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -331,7 +388,6 @@ export function App() {
 
         {/* Section 2: Core Interactive Split-Screen Simulator */}
         <section id="try-live" className="py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
-          {/* Section Header */}
           <div className="text-center max-w-3xl mx-auto mb-8">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-2">
               <Sparkles className="w-3.5 h-3.5" />
@@ -341,7 +397,7 @@ export function App() {
               {currentUser ? `${currentUser.name}’s Safety Command Hub` : 'Live Personal Safety Command Hub'}
             </h2>
             <p className="mt-2 text-xs sm:text-sm text-slate-400">
-              Real device microphone speech-to-text, real device GPS geocoding, and persistent user-specific safety records.
+              Real device microphone speech-to-text, real device GPS geocoding, and BSA Section 63(4) SHA-256 evidence integrity.
             </p>
           </div>
 
@@ -389,13 +445,19 @@ export function App() {
           </div>
         </section>
 
-        {/* Section 3: Engineering Pipeline (How It Works) */}
+        {/* Section 3: Indian Legal & National Standards Hub */}
+        <LegalStandardsHub
+          onOpenDpdpModal={() => setIsDpdpModalOpen(true)}
+          onOpenBsaSample={handleOpenLegalSample}
+        />
+
+        {/* Section 4: Engineering Pipeline (How It Works) */}
         <HowItWorks />
 
-        {/* Section 4: Competitive Comparison Matrix */}
+        {/* Section 5: Competitive Comparison Matrix */}
         <CompetitorTable />
 
-        {/* Section 5: National Mission & Impact in India */}
+        {/* Section 6: National Mission & Impact in India */}
         <section id="impact" className="py-16 bg-[#0B0F19] border-t border-slate-900">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center max-w-3xl mx-auto mb-10">
@@ -412,7 +474,7 @@ export function App() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="p-6 rounded-2xl glass-card border border-slate-800 hover:border-emerald-500/40 transition">
+              <div className="p-6 rounded-3xl glass-card border border-slate-800 hover:border-emerald-500/40 transition">
                 <div className="text-emerald-400 font-extrabold text-3xl mb-1">5.4 Crore+</div>
                 <h4 className="font-bold text-slate-100 text-sm">Night-Shift & BPO Workers</h4>
                 <p className="mt-2 text-xs text-slate-400 leading-relaxed">
@@ -421,7 +483,7 @@ export function App() {
                 </p>
               </div>
 
-              <div className="p-6 rounded-2xl glass-card border border-slate-800 hover:border-emerald-500/40 transition">
+              <div className="p-6 rounded-3xl glass-card border border-slate-800 hover:border-emerald-500/40 transition">
                 <div className="text-emerald-400 font-extrabold text-3xl mb-1">1.2 Crore+</div>
                 <h4 className="font-bold text-slate-100 text-sm">Gig Delivery & Transit Partners</h4>
                 <p className="mt-2 text-xs text-slate-400 leading-relaxed">
@@ -430,7 +492,7 @@ export function App() {
                 </p>
               </div>
 
-              <div className="p-6 rounded-2xl glass-card border border-slate-800 hover:border-emerald-500/40 transition">
+              <div className="p-6 rounded-3xl glass-card border border-slate-800 hover:border-emerald-500/40 transition">
                 <div className="text-emerald-400 font-extrabold text-3xl mb-1">4.8 Crore+</div>
                 <h4 className="font-bold text-slate-100 text-sm">Senior Citizens Living Alone</h4>
                 <p className="mt-2 text-xs text-slate-400 leading-relaxed">
@@ -453,15 +515,20 @@ export function App() {
             <div>
               <span className="font-bold text-slate-200 text-sm">Niswara (निःस्वर)</span>
               <p className="text-[11px] text-slate-500">
-                AI Covert Voice-Trigger Personal Safety Shield for India
+                AI Covert Voice Safety • DPDP Rules 2025 • BSA 2023 Sec 63(4) • ERSS-112 Standard
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-4 text-slate-400">
-            <span className="text-[11px]">100% Client-Side React 19 + Real Leaflet GPS</span>
+            <span className="text-[11px]">100% Client-Side WebCrypto + WebSpeech + Leaflet</span>
             <span>•</span>
-            <span className="text-[11px]">User Encrypted Local Storage</span>
+            <button
+              onClick={() => setIsDpdpModalOpen(true)}
+              className="text-[11px] text-emerald-400 hover:underline"
+            >
+              DPDP Right to Erase
+            </button>
             <span>•</span>
             <a
               href="https://github.com/Mallu722/niswara"
@@ -490,6 +557,26 @@ export function App() {
         onAuthSuccess={(user) => {
           setCurrentUser(user);
         }}
+      />
+
+      {/* DPDP ACT 2023 & RULES 2025 CONSENT & ERASE MODAL */}
+      <DpdpConsentModal
+        isOpen={isDpdpModalOpen}
+        onClose={() => setIsDpdpModalOpen(false)}
+        onAcceptAndArm={() => {
+          setShieldState('ARMED_CAMOUFLAGE');
+          scrollToSimulator();
+        }}
+        onEraseAllData={handleDpdpEraseAll}
+        initialLanguage={selectedLanguage}
+      />
+
+      {/* BHARATIYA SAKSHYA ADHINIYAM (BSA) 2023 SEC 63(4) EVIDENCE MODAL */}
+      <BsaEvidenceModal
+        isOpen={isBsaModalOpen}
+        onClose={() => setIsBsaModalOpen(false)}
+        certificate={previewCert}
+        erssPacket={previewErss}
       />
     </div>
   );

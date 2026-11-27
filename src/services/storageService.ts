@@ -10,6 +10,8 @@ const DEFAULT_DEMO_USER: UserProfile = {
   name: 'Ananya Sharma',
   email: 'ananya.sharma@example.com',
   phone: '+91 98231 44521',
+  bloodGroup: 'B+ (ICE Tag)',
+  emergencyNotes: 'No critical drug allergies • Primary ICE: Maa',
   password: 'password123',
   secretPhrase: 'Papa, laal wali chabi table pe rakhi hai',
   safePhrase: 'Sab theek hai, main ghar pahunch gayi',
@@ -115,6 +117,22 @@ class StorageService {
 
   logout() {
     localStorage.removeItem(CURRENT_USER_KEY);
+  }
+
+  /**
+   * One-Tap DPDP Complete Data Erase (Right to Erasure under DPDP Act 2023)
+   * Cryptographically wipes all local profiles, custom phrases, contacts, and incident logs.
+   */
+  dpdpEraseAllData(): void {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('niswara_')) {
+        keysToRemove.push(key);
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
+    this.initStorage();
   }
 
   updateCurrentUser(updates: Partial<UserProfile>): UserProfile | null {

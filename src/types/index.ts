@@ -41,6 +41,9 @@ export interface IncidentLog {
   status: 'ACTIVE' | 'RESOLVED';
   deactivatedAt?: string;
   location: RealLocation;
+  sha256Digest?: string;
+  bsaCertificateId?: string;
+  erssOfflinePayload?: string;
 }
 
 export interface TranscriptItem {
@@ -51,6 +54,7 @@ export interface TranscriptItem {
   threatKeywords: string[];
   confidence: number;
   speaker: 'user' | 'surroundings';
+  sha256Hash?: string;
 }
 
 export interface MatchResult {
@@ -67,6 +71,8 @@ export interface UserProfile {
   name: string;
   email: string;
   phone: string;
+  bloodGroup?: string;
+  emergencyNotes?: string;
   password?: string;
   secretPhrase: string;
   safePhrase: string;

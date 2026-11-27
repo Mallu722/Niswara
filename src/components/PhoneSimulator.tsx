@@ -462,6 +462,41 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                 </div>
               </div>
 
+              {/* ICE Blood Group & Medical Tag (ERSS-112 Standard) */}
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="text-[10px] uppercase font-semibold tracking-wider text-red-400 block mb-1">
+                    ICE Blood
+                  </label>
+                  <select
+                    value={currentUser?.bloodGroup || 'B+'}
+                    onChange={(e) => onUpdateUser({ bloodGroup: e.target.value })}
+                    className="w-full bg-slate-900/90 text-red-300 font-bold border border-slate-700/80 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-red-500"
+                  >
+                    <option value="A+">A+</option>
+                    <option value="A-">A-</option>
+                    <option value="B+">B+</option>
+                    <option value="B-">B-</option>
+                    <option value="O+">O+</option>
+                    <option value="O-">O-</option>
+                    <option value="AB+">AB+</option>
+                    <option value="AB-">AB-</option>
+                  </select>
+                </div>
+                <div className="col-span-2">
+                  <label className="text-[10px] uppercase font-semibold tracking-wider text-slate-400 block mb-1">
+                    Medical / Allergy Tag
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Diabetic, Asthma, None"
+                    value={currentUser?.emergencyNotes || ''}
+                    onChange={(e) => onUpdateUser({ emergencyNotes: e.target.value })}
+                    className="w-full bg-slate-900/90 text-slate-200 border border-slate-700/80 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
               {/* Trusted Contacts Manager */}
               <div>
                 <div className="flex items-center justify-between mb-1">

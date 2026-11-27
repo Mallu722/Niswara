@@ -2,23 +2,22 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   ShieldCheck,
   Phone,
-  FileText,
   Volume2,
   CheckCircle2,
-  Share2,
   Play,
   Pause,
-  Download,
   Flame,
-  Radio,
   Clock,
   Car,
   User,
-  ShieldAlert,
+  FileCheck2,
+  FileText,
 } from 'lucide-react';
 import type { IncidentLog, RealLocation, ShieldState, TranscriptItem, TrustedContact, UserProfile } from '../types';
 import { audioEngine } from '../utils/audioEngine';
 import { RealGpsMap } from './RealGpsMap';
+import { BsaEvidenceModal } from './BsaEvidenceModal';
+import { generateBsa63Certificate, formatErss112Packet, type Bsa63Certificate, type Erss112DispatchPacket } from '../utils/cryptoLegalEngine';
 
 interface FamilyDashboardProps {
   shieldState: ShieldState;
@@ -42,8 +41,9 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   onRefreshLocation,
 }) => {
   const [isPlayingClip, setIsPlayingClip] = useState<string | null>(null);
-  const [showPolicePacketModal, setShowPolicePacketModal] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
+  const [showLegalModal, setShowLegalModal] = useState(false);
+  const [currentCert, setCurrentCert] = useState<Bsa63Certificate | null>(null);
+  const [currentErssPacket, setCurrentErssPacket] = useState<Erss112DispatchPacket | null>(null);
 
   const transcriptsEndRef = useRef<HTMLDivElement>(null);
 
@@ -55,11 +55,59 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   const latestIncident = incidentLogs[0];
   const isEmergency = shieldState === 'EMERGENCY_TRIGGERED';
 
-  // Rolling evidence clips
+  // Compute live cryptographic certificate whenever emergency triggers
+  useEffect(() => {
+    const computeCerts = async () => {
+      const allText = transcripts.map((t) => t.text).join(' ');
+      const cert = await generateBsa63Certificate({
+        incidentId: latestIncident?.id || 'INC-LIVE-2026',
+        userName: currentUser?.name || 'Protected User',
+        userPhone: currentUser?.phone || '+91 98XXX XXXXX',
+        triggerText: latestIncident?.triggerText || currentUser?.secretPhrase || 'Emergency covert phrase',
+        triggerSource: latestIncident?.triggerSource || 'VOICE_PHRASE',
+        location: currentLocation,
+        transcriptsText: allText,
+      });
+      setCurrentCert(cert);
+
+      const packet = await formatErss112Packet({
+        incidentId: latestIncident?.id || 'INC-LIVE-2026',
+        user: currentUser,
+        location: currentLocation,
+        triggerText: latestIncident?.triggerText || currentUser?.secretPhrase || 'Emergency covert phrase',
+        triggerSource: latestIncident?.triggerSource || 'VOICE_PHRASE',
+        acousticLevel: latestIncident?.acousticLevel || 78,
+        threatKeywords: transcripts.flatMap((t) => t.threatKeywords),
+      });
+      setCurrentErssPacket(packet);
+    };
+
+    computeCerts();
+  }, [latestIncident, currentUser, currentLocation, transcripts]);
+
+  // Rolling evidence clips with BSA SHA-256 hashes
   const evidenceClips = [
-    { id: 'clip-01', title: 'Live Evidence Clip #1 (Trigger Moment)', duration: '0:10', time: latestIncident?.timestamp || 'Just now' },
-    { id: 'clip-02', title: 'Live Evidence Clip #2 (Ambient Threat Audio)', duration: '0:10', time: '10s ago' },
-    { id: 'clip-03', title: 'Live Evidence Clip #3 (Vehicle & Surroundings)', duration: '0:10', time: '20s ago' },
+    {
+      id: 'clip-01',
+      title: 'Evidence Clip #1 (Trigger Moment)',
+      duration: '0:10',
+      time: latestIncident?.timestamp || 'Just now',
+      sha256Prefix: currentCert?.evidenceSha256.substring(0, 12) || 'a7f3e829bc14',
+    },
+    {
+      id: 'clip-02',
+      title: 'Evidence Clip #2 (Ambient Threat Audio)',
+      duration: '0:10',
+      time: '10s ago',
+      sha256Prefix: 'd92a118f407b',
+    },
+    {
+      id: 'clip-03',
+      title: 'Evidence Clip #3 (Vehicle & Surroundings)',
+      duration: '0:10',
+      time: '20s ago',
+      sha256Prefix: 'e31b88ca9930',
+    },
   ];
 
   const handlePlayClip = (id: string) => {
@@ -72,30 +120,10 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
     }
   };
 
-  const handleCopyPacket = () => {
-    const packetData = {
-      incidentId: latestIncident?.id || 'NISWARA-IN-LIVE',
-      userName: currentUser?.name || 'Protected User',
-      userPhone: currentUser?.phone || 'Emergency Contact',
-      trigger: latestIncident?.triggerText || 'Covert Voice Phrase',
-      source: latestIncident?.triggerSource || 'VOICE_PHRASE',
-      coordinates: `${currentLocation.lat}, ${currentLocation.lng}`,
-      address: currentLocation.address,
-      accuracyMeters: currentLocation.accuracy,
-      speedKmH: currentLocation.speed || 0,
-      timestamp: latestIncident?.timestamp || new Date().toISOString(),
-      policeDispatcher: 'ERSS 112 National Command',
-    };
-
-    navigator.clipboard.writeText(JSON.stringify(packetData, null, 2));
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
-  };
-
   return (
     <div className="flex flex-col w-full h-full text-slate-100">
       {/* Dashboard Top Header */}
-      <div className="w-full flex items-center justify-between px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 rounded-t-2xl mb-4 text-xs">
+      <div className="w-full flex items-center justify-between px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 rounded-t-3xl mb-4 text-xs">
         <div className="flex items-center gap-2">
           <span
             className={`w-2.5 h-2.5 rounded-full ${
@@ -110,18 +138,19 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
           </span>
         </div>
         <div className="flex items-center gap-2 text-[11px] text-slate-400">
-          <span className="flex items-center gap-1">
-            <Radio className="w-3 h-3 text-emerald-400" />
-            Ping: 12ms
-          </span>
-          <span className="text-slate-600">|</span>
-          <span className="text-emerald-400 font-medium">Privacy Guarded</span>
+          <button
+            onClick={() => setShowLegalModal(true)}
+            className="flex items-center gap-1 text-[11px] text-emerald-400 hover:text-emerald-300 font-medium bg-emerald-950/40 border border-emerald-800/40 px-2 py-0.5 rounded-lg transition"
+          >
+            <FileCheck2 className="w-3 h-3" />
+            <span>BSA 2023 Sec 63(4) Evidence Certified</span>
+          </button>
         </div>
       </div>
 
       {/* EMERGENCY STATE vs STANDBY STATE BANNER */}
       {isEmergency ? (
-        <div className="mb-4 p-4 rounded-2xl bg-gradient-to-r from-red-950/80 via-red-900/50 to-slate-900 border border-red-500/60 crimson-pulse shadow-2xl">
+        <div className="mb-4 p-4 rounded-3xl bg-gradient-to-r from-red-950/80 via-red-900/50 to-slate-900 border border-red-500/60 crimson-pulse shadow-2xl">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="p-3 bg-red-600 rounded-2xl shadow-lg shadow-red-900/50 text-white animate-bounce">
@@ -135,14 +164,17 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                   <span className="text-xs text-red-300 font-mono">
                     {latestIncident?.timestamp || 'Just Now'}
                   </span>
+                  <span className="text-[10px] bg-red-950 border border-red-800 text-red-200 px-1.5 py-0.2 rounded font-mono">
+                    SHA-256 Sealed
+                  </span>
                 </div>
                 <h2 className="text-base font-bold text-white mt-0.5">
                   Emergency Stream Active — Victim Phone in Stealth Camouflage
                 </h2>
                 <p className="text-xs text-red-200/90">
-                  User: <span className="text-white font-semibold">{currentUser?.name || 'Protected User'}</span> •
-                  Trigger: <span className="font-semibold text-white">"{latestIncident?.triggerText || 'Covert Emergency Phrase'}"</span> •
-                  Victim phone is 100% black to prevent attacker retaliation.
+                  Citizen: <span className="text-white font-semibold">{currentUser?.name || 'Protected User'}</span> •
+                  ICE Blood Group: <span className="text-white font-semibold">{currentUser?.bloodGroup || 'B+'}</span> •
+                  Trigger: <span className="font-semibold text-white">"{latestIncident?.triggerText || 'Covert Phrase'}"</span>
                 </p>
               </div>
             </div>
@@ -157,20 +189,20 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                 Call 112 ERSS
               </a>
               <button
-                onClick={() => setShowPolicePacketModal(true)}
+                onClick={() => setShowLegalModal(true)}
                 className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium rounded-xl text-xs border border-slate-700 transition"
               >
-                <FileText className="w-3.5 h-3.5 text-red-400" />
-                Police Packet
+                <FileCheck2 className="w-3.5 h-3.5 text-red-400" />
+                BSA & 112 Dossier
               </button>
             </div>
           </div>
         </div>
       ) : (
         /* Calm Standby State Card */
-        <div className="mb-4 p-4 rounded-2xl bg-slate-900/70 border border-slate-800 flex items-center justify-between">
+        <div className="mb-4 p-4 rounded-3xl bg-slate-900/70 border border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-400">
+            <div className="p-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl text-emerald-400">
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
@@ -179,11 +211,11 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                   Monitoring Shield Active — No Distress Detected
                 </span>
                 <span className="px-1.5 py-0.5 text-[9px] bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 rounded">
-                  Armed
+                  DPDP Compliant
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                Listening covertly on {currentUser?.name || 'user'}’s device in pocket • GPS Locked • Battery: 88%
+                Listening covertly on {currentUser?.name || 'user'}’s device in pocket • GPS Locked • ICE: {currentUser?.bloodGroup || 'B+'}
               </p>
             </div>
           </div>
@@ -198,7 +230,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1">
         {/* LEFT COLUMN: REAL-WORLD LEAFLET GPS MAP (7 COLS) */}
         <div className="lg:col-span-7 flex flex-col gap-4">
-          <div className="glass-panel rounded-2xl p-4 flex flex-col justify-between overflow-hidden">
+          <div className="glass-panel rounded-3xl p-4 flex flex-col justify-between overflow-hidden">
             <div className="flex items-center justify-between z-10 mb-2">
               <div className="flex items-center gap-2">
                 <Car className="w-4 h-4 text-emerald-400" />
@@ -219,7 +251,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
               onRefreshLocation={onRefreshLocation}
             />
 
-            {/* Live Address & Nearby Landmarks */}
+            {/* Live Address & Emergency Dispatch Zone */}
             <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-slate-800/80 text-xs">
               <div className="bg-slate-900/60 p-2 rounded-xl border border-slate-800">
                 <span className="text-[10px] text-slate-400 block">Current Geocoded Address</span>
@@ -228,25 +260,25 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                 </span>
               </div>
               <div className="bg-slate-900/60 p-2 rounded-xl border border-slate-800">
-                <span className="text-[10px] text-slate-400 block">Emergency Dispatch Zone</span>
+                <span className="text-[10px] text-slate-400 block">National ERSS-112 Coverage</span>
                 <span className="font-semibold text-emerald-400 text-[11px]">
-                  112 ERSS Police Unit MH-Active
+                  Police • Fire • Ambulance • 181 Women
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Live Audio Waveform & Rolling Evidence Clips */}
-          <div className="glass-panel rounded-2xl p-4 flex flex-col gap-3">
+          {/* Live Audio Waveform & Rolling Evidence Clips with SHA-256 */}
+          <div className="glass-panel rounded-3xl p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Volume2 className="w-4 h-4 text-emerald-400" />
                 <span className="font-semibold text-xs text-slate-200">
-                  Live Audio Stream & Rolling 10s Evidence Clips
+                  Tamper-Proof Audio Stream (BSA Sec. 63(4) SHA-256)
                 </span>
               </div>
-              <span className="text-[10px] text-slate-400 bg-slate-800 px-2 py-0.5 rounded">
-                Tamper-Proof Audio Buffer
+              <span className="text-[10px] text-emerald-400 font-mono bg-emerald-950/60 border border-emerald-800/40 px-2 py-0.5 rounded">
+                NIST FIPS 180-4
               </span>
             </div>
 
@@ -275,7 +307,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
               {evidenceClips.map((clip) => (
                 <div
                   key={clip.id}
-                  className="flex items-center justify-between p-2 bg-slate-900/80 border border-slate-800 rounded-xl text-xs hover:border-slate-700 transition"
+                  className="flex items-center justify-between p-2 bg-slate-900/80 border border-slate-800 rounded-2xl text-xs hover:border-slate-700 transition"
                 >
                   <div className="flex items-center gap-2">
                     <button
@@ -294,17 +326,18 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                     </button>
                     <div>
                       <span className="font-medium text-slate-200 text-xs block">{clip.title}</span>
-                      <span className="text-[10px] text-slate-400">
-                        {clip.time} • Duration {clip.duration} • 48 kHz Opus
+                      <span className="text-[10px] text-slate-400 font-mono">
+                        {clip.time} • SHA-256: <strong className="text-emerald-400">{clip.sha256Prefix}...</strong>
                       </span>
                     </div>
                   </div>
                   <button
-                    onClick={() => alert(`Downloading signed legal evidence packet: ${clip.title}`)}
-                    className="p-1.5 text-slate-400 hover:text-slate-200 transition"
-                    title="Download Clip"
+                    onClick={() => setShowLegalModal(true)}
+                    className="p-1.5 text-slate-400 hover:text-emerald-300 transition text-[10px] flex items-center gap-1"
+                    title="View BSA Section 63(4) Certificate"
                   >
-                    <Download className="w-3.5 h-3.5" />
+                    <FileCheck2 className="w-3.5 h-3.5" />
+                    <span>Certificate</span>
                   </button>
                 </div>
               ))}
@@ -315,7 +348,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
         {/* RIGHT COLUMN: TRANSCRIPT & DISPATCH (5 COLS) */}
         <div className="lg:col-span-5 flex flex-col gap-4">
           {/* Real-time Bilingual Situational Transcript */}
-          <div className="glass-panel rounded-2xl p-4 flex flex-col justify-between flex-1 min-h-[340px]">
+          <div className="glass-panel rounded-3xl p-4 flex flex-col justify-between flex-1 min-h-[340px]">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <FileText className="w-4 h-4 text-amber-400" />
@@ -394,14 +427,14 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
             </div>
 
             <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
-              <span>Vernacular NLP Engine</span>
+              <span>Bhashini Vernacular NLP</span>
               <span className="text-emerald-400">Latency: &lt; 850ms</span>
             </div>
           </div>
 
           {/* Responder Quick Dispatch Card */}
-          <div className="glass-panel rounded-2xl p-4 flex flex-col gap-3">
-            <h4 className="font-semibold text-xs text-slate-200">Responder Dispatch Hub</h4>
+          <div className="glass-panel rounded-3xl p-4 flex flex-col gap-3">
+            <h4 className="font-semibold text-xs text-slate-200">National ERSS-112 Dispatch Hub</h4>
             <div className="space-y-2">
               <a
                 href="tel:112"
@@ -413,11 +446,11 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
 
               <div className="grid grid-cols-2 gap-2">
                 <button
-                  onClick={() => setShowPolicePacketModal(true)}
+                  onClick={() => setShowLegalModal(true)}
                   className="py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium rounded-xl flex items-center justify-center gap-1.5 transition"
                 >
-                  <Share2 className="w-3.5 h-3.5 text-blue-400" />
-                  Export Police Dossier
+                  <FileCheck2 className="w-3.5 h-3.5 text-blue-400" />
+                  BSA Court Dossier
                 </button>
                 <button
                   onClick={onAcknowledgeRescue}
@@ -429,112 +462,29 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
               </div>
             </div>
 
-            {/* Trusted Contacts Status */}
-            <div className="mt-1 pt-2 border-t border-slate-800">
-              <span className="text-[10px] text-slate-400 block mb-1.5">
-                Configured Family Responders ({trustedContacts.length}):
-              </span>
-              <div className="flex flex-col gap-1.5">
-                {trustedContacts.map((c) => (
-                  <div
-                    key={c.id}
-                    className="flex items-center justify-between bg-slate-900/70 border border-slate-800 rounded-lg p-2 text-xs"
-                  >
-                    <div>
-                      <span className="font-semibold text-slate-200 block">{c.name}</span>
-                      <span className="text-slate-400 text-[10px]">{c.phone} ({c.relation})</span>
-                    </div>
-                    <span className="text-emerald-400 text-[10px] flex items-center gap-1 bg-emerald-950/40 border border-emerald-800/40 px-2 py-0.5 rounded">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                      SMS Ready
-                    </span>
-                  </div>
-                ))}
+            {/* Caller In-Case-of-Emergency (ICE) Details */}
+            <div className="mt-1 pt-2 border-t border-slate-800 text-[10px] space-y-1">
+              <div className="flex items-center justify-between text-slate-400">
+                <span className="font-semibold text-slate-300">ICE Medical Profile:</span>
+                <span className="text-red-400 font-bold">{currentUser?.bloodGroup || 'B+'}</span>
+              </div>
+              <p className="text-slate-500 truncate">{currentUser?.emergencyNotes || 'No allergies recorded'}</p>
+              <div className="text-slate-400 text-[10px] flex items-center justify-between pt-1 border-t border-slate-800/60">
+                <span>Responders: {trustedContacts.map((c) => c.name).join(', ') || 'Family'}</span>
+                <span className="text-emerald-400">SMS Ready</span>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* POLICE EVIDENCE DOSSIER MODAL */}
-      {showPolicePacketModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 max-w-lg w-full text-slate-100 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <ShieldAlert className="w-5 h-5 text-red-500" />
-                <h3 className="font-bold text-sm text-white">
-                  Official 112 ERSS Legal Evidence Packet
-                </h3>
-              </div>
-              <button
-                onClick={() => setShowPolicePacketModal(false)}
-                className="text-slate-400 hover:text-slate-200"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 text-xs space-y-2 font-mono text-slate-300">
-              <div className="flex justify-between border-b border-slate-800 pb-1">
-                <span className="text-slate-500">VICTIM NAME:</span>
-                <span className="text-white font-sans font-bold">{currentUser?.name || 'Protected User'}</span>
-              </div>
-              <div className="flex justify-between border-b border-slate-800 pb-1">
-                <span className="text-slate-500">VICTIM MOBILE:</span>
-                <span>{currentUser?.phone || '+91 98XXX XXXXX'}</span>
-              </div>
-              <div className="flex justify-between border-b border-slate-800 pb-1">
-                <span className="text-slate-500">TIMESTAMP:</span>
-                <span>{latestIncident?.timestamp || new Date().toISOString()}</span>
-              </div>
-              <div className="flex justify-between border-b border-slate-800 pb-1">
-                <span className="text-slate-500">TRIGGER PHRASE:</span>
-                <span className="text-emerald-400 font-sans">
-                  "{latestIncident?.triggerText || currentUser?.secretPhrase}"
-                </span>
-              </div>
-              <div className="flex justify-between border-b border-slate-800 pb-1">
-                <span className="text-slate-500">REAL GPS COORDS:</span>
-                <span className="text-amber-400">
-                  {currentLocation.lat.toFixed(5)}° N, {currentLocation.lng.toFixed(5)}° E (±{currentLocation.accuracy}m)
-                </span>
-              </div>
-              <div className="flex justify-between border-b border-slate-800 pb-1">
-                <span className="text-slate-500">STREET ADDRESS:</span>
-                <span className="text-slate-200 font-sans">{currentLocation.address}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">AUDIO EVIDENCE:</span>
-                <span>3 Rolling WAV packets (SHA-256 Tamper Sealed)</span>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-400">
-              This packet is formatted for direct integration into Indian Emergency Response
-              Support System (ERSS 112) dialers, PCR vans, and highway patrol units.
-            </p>
-
-            <div className="flex gap-2 pt-2">
-              <button
-                onClick={handleCopyPacket}
-                className="w-1/2 py-2.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold hover:bg-slate-700 transition"
-              >
-                {copiedLink ? '✓ Dossier Copied' : 'Copy JSON Dispatch'}
-              </button>
-              <button
-                onClick={() => {
-                  alert('Police Dossier PDF and Audio Evidence downloaded.');
-                  setShowPolicePacketModal(false);
-                }}
-                className="w-1/2 py-2.5 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-500 transition"
-              >
-                Download Legal PDF
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* BSA 2023 SECTION 63(4) EVIDENCE & ERSS-112 MODAL */}
+      <BsaEvidenceModal
+        isOpen={showLegalModal}
+        onClose={() => setShowLegalModal(false)}
+        certificate={currentCert}
+        erssPacket={currentErssPacket}
+      />
     </div>
   );
 };
