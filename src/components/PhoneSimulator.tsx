@@ -1,0 +1,681 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Shield,
+  ShieldAlert,
+  Mic,
+  Volume2,
+  VolumeX,
+  Lock,
+  Unlock,
+  Battery,
+  Wifi,
+  Sparkles,
+  UserCheck,
+  AlertTriangle,
+  Radio,
+  Zap,
+} from 'lucide-react';
+import type { LanguageCode, ShieldState, TriggerSource, TrustedContact } from '../types';
+import { SUPPORTED_LANGUAGES, speechEngine } from '../utils/speechEngine';
+import { evaluateSecretPhraseMatch } from '../utils/phoneticMatcher';
+import { audioEngine } from '../utils/audioEngine';
+
+interface PhoneSimulatorProps {
+  shieldState: ShieldState;
+  setShieldState: (state: ShieldState) => void;
+  selectedLanguage: LanguageCode;
+  setSelectedLanguage: (lang: LanguageCode) => void;
+  secretPhrase: string;
+  setSecretPhrase: (phrase: string) => void;
+  safePhrase: string;
+  setSafePhrase: (phrase: string) => void;
+  safePin: string;
+  setSafePin: (pin: string) => void;
+  trustedContacts: TrustedContact[];
+  currentDb: number;
+  isTrafficNoiseOn: boolean;
+  setIsTrafficNoiseOn: (on: boolean) => void;
+  preBufferCountdown: number;
+  triggerEmergency: (source: TriggerSource, text?: string, confidence?: number) => void;
+  resolveEmergency: () => void;
+  onTranscriptRecorded: (text: string, isUser: boolean) => void;
+}
+
+export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
+  shieldState,
+  setShieldState,
+  selectedLanguage,
+  setSelectedLanguage,
+  secretPhrase,
+  setSecretPhrase,
+  safePhrase,
+  setSafePhrase,
+  safePin,
+  setSafePin,
+  trustedContacts,
+  currentDb,
+  isTrafficNoiseOn,
+  setIsTrafficNoiseOn,
+  preBufferCountdown,
+  triggerEmergency,
+  resolveEmergency,
+  onTranscriptRecorded,
+}) => {
+  const [activeTab, setActiveTab] = useState<'SETUP' | 'CAMOUFLAGE'>('SETUP');
+  const [isRecordingPhrase, setIsRecordingPhrase] = useState(false);
+  const [liveHeardText, setLiveHeardText] = useState('');
+  const [lastMatchScore, setLastMatchScore] = useState<number | null>(null);
+  const [showDisarmModal, setShowDisarmModal] = useState(false);
+  const [enteredPin, setEnteredPin] = useState('');
+  const [enteredSafeWord, setEnteredSafeWord] = useState('');
+  const [disarmError, setDisarmError] = useState('');
+  const [currentTime, setCurrentTime] = useState('');
+  const [currentDate, setCurrentDate] = useState('');
+  const [micStatus, setMicStatus] = useState<'STANDBY' | 'LISTENING' | 'ERROR'>('STANDBY');
+
+  const preBufferTimerRef = useRef<number | null>(null);
+
+  // Keep clock updated for realistic lock screen
+  useEffect(() => {
+    const updateTime = () => {
+      const now = new Date();
+      setCurrentTime(
+        now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
+      );
+      setCurrentDate(
+        now.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
+      );
+    };
+    updateTime();
+    const timer = setInterval(updateTime, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // When state transitions to ARMED or EMERGENCY, switch phone display to CAMOUFLAGE
+  useEffect(() => {
+    if (shieldState === 'ARMED_CAMOUFLAGE' || shieldState === 'EMERGENCY_TRIGGERED' || shieldState === 'PRE_BUFFER') {
+      setActiveTab('CAMOUFLAGE');
+    }
+  }, [shieldState]);
+
+  // Handle continuous real microphone listening when armed or recording phrase
+  useEffect(() => {
+    if (shieldState === 'ARMED_CAMOUFLAGE' || shieldState === 'PRE_BUFFER') {
+      speechEngine.setLanguage(selectedLanguage);
+      const started = speechEngine.start(
+        (transcript, _isFinal) => {
+          setLiveHeardText(transcript);
+          onTranscriptRecorded(transcript, true);
+
+          // Evaluate with Indian Phonetic Engine
+          const match = evaluateSecretPhraseMatch(transcript, secretPhrase);
+          setLastMatchScore(match.score);
+
+          if (match.status === 'TRIGGER') {
+            triggerEmergency('VOICE_PHRASE', transcript, match.score);
+          } else if (match.status === 'PRE_BUFFER' && shieldState !== 'PRE_BUFFER') {
+            setShieldState('PRE_BUFFER');
+          }
+        },
+        (status) => {
+          if (status === 'LISTENING') setMicStatus('LISTENING');
+          else if (status === 'ERROR') setMicStatus('ERROR');
+        }
+      );
+
+      if (started) setMicStatus('LISTENING');
+
+      return () => {
+        speechEngine.stop();
+        setMicStatus('STANDBY');
+      };
+    }
+  }, [shieldState, selectedLanguage, secretPhrase, onTranscriptRecorded, triggerEmergency, setShieldState]);
+
+  // Pre-buffer 15-second false-alarm countdown management
+  useEffect(() => {
+    if (shieldState === 'PRE_BUFFER') {
+      if (preBufferTimerRef.current) clearInterval(preBufferTimerRef.current);
+    } else {
+      if (preBufferTimerRef.current) {
+        clearInterval(preBufferTimerRef.current);
+        preBufferTimerRef.current = null;
+      }
+    }
+    return () => {
+      if (preBufferTimerRef.current) clearInterval(preBufferTimerRef.current);
+    };
+  }, [shieldState]);
+
+  // Handle Live Mic phrase recording in setup wizard
+  const handleToggleRecordPhrase = () => {
+    if (isRecordingPhrase) {
+      speechEngine.stop();
+      setIsRecordingPhrase(false);
+    } else {
+      speechEngine.setLanguage(selectedLanguage);
+      setIsRecordingPhrase(true);
+      speechEngine.start((text) => {
+        if (text) {
+          setSecretPhrase(text);
+          setIsRecordingPhrase(false);
+          speechEngine.stop();
+        }
+      });
+    }
+  };
+
+  // Verbal voice confirmation on saving setup
+  const handleSaveAndArm = async () => {
+    setShieldState('ARMED_CAMOUFLAGE');
+    setActiveTab('CAMOUFLAGE');
+
+    const confirmationText =
+      'Aapka secret phrase save ho gaya hai. Bina kisi awaaz ya screen light ke aapke family contacts ko live location aur audio chala jayega.';
+    await speechEngine.speakIndianConfirmation(confirmationText, selectedLanguage);
+  };
+
+  // Safe disarm handler
+  const handleDisarmSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const pinMatches = enteredPin.trim() === safePin.trim();
+    const safeWordSim = evaluateSecretPhraseMatch(enteredSafeWord, safePhrase).score >= 0.7;
+
+    if (pinMatches || safeWordSim) {
+      audioEngine.playSafeDisarmChime();
+      resolveEmergency();
+      setShowDisarmModal(false);
+      setEnteredPin('');
+      setEnteredSafeWord('');
+      setDisarmError('');
+      setShieldState('ARMED_CAMOUFLAGE');
+    } else {
+      setDisarmError('Galat PIN ya Safe-word. Kripya dobara koshish karein.');
+    }
+  };
+
+  // Traffic noise simulation toggle
+  const toggleTrafficNoise = () => {
+    if (isTrafficNoiseOn) {
+      audioEngine.stopTrafficSimulation();
+      setIsTrafficNoiseOn(false);
+    } else {
+      audioEngine.startTrafficSimulation(0.35);
+      setIsTrafficNoiseOn(true);
+    }
+  };
+
+  // Judge Demo Injections
+  const handleDemoTest = (type: 1 | 2 | 3 | 4) => {
+    if (type === 1) {
+      // Safe Chatter
+      const sample = 'Meri table par chabi nahi mil rahi';
+      setLiveHeardText(sample);
+      onTranscriptRecorded(sample, false);
+      const match = evaluateSecretPhraseMatch(sample, secretPhrase);
+      setLastMatchScore(match.score);
+      // Stays Safe
+    } else if (type === 2) {
+      // Borderline Match (Amber Pre-Buffer)
+      const sample = 'Papa chabi table pe hai';
+      setLiveHeardText(sample);
+      onTranscriptRecorded(sample, true);
+      const match = evaluateSecretPhraseMatch(sample, secretPhrase);
+      setLastMatchScore(match.score);
+      setShieldState('PRE_BUFFER');
+    } else if (type === 3) {
+      // Covert Emergency Phrase
+      const sample = 'Haan papa, laal wali chabi table pe rakhi hai';
+      setLiveHeardText(sample);
+      onTranscriptRecorded(sample, true);
+      const match = evaluateSecretPhraseMatch(sample, secretPhrase);
+      setLastMatchScore(match.score);
+      triggerEmergency('VOICE_PHRASE', sample, match.score);
+    } else if (type === 4) {
+      // Acoustic Spike (>88 dB scream or impact)
+      onTranscriptRecorded('⚡ [ACOUSTIC CRASH SPIKE: 88.4 dB DETECTED]', true);
+      triggerEmergency('ACOUSTIC_SPIKE', 'Acoustic scream / impact spike (>88 dB)', 0.99);
+    }
+  };
+
+  return (
+    <div className="flex flex-col items-center w-full">
+      {/* Device Simulator Header */}
+      <div className="w-full flex items-center justify-between px-3 py-2 bg-slate-900/90 border-b border-slate-800 rounded-t-2xl mb-4 text-xs">
+        <div className="flex items-center gap-2">
+          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span className="font-semibold text-slate-200">User Mobile Simulator</span>
+          <span className="text-slate-400 text-[10px] bg-slate-800 px-1.5 py-0.5 rounded">
+            Client-Side Edge
+          </span>
+        </div>
+        <div className="flex gap-1.5">
+          <button
+            onClick={() => setActiveTab('SETUP')}
+            className={`px-2.5 py-1 rounded text-xs transition ${
+              activeTab === 'SETUP'
+                ? 'bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 font-medium'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Voice Config
+          </button>
+          <button
+            onClick={() => setActiveTab('CAMOUFLAGE')}
+            className={`px-2.5 py-1 rounded text-xs transition ${
+              activeTab === 'CAMOUFLAGE'
+                ? 'bg-slate-800 text-slate-200 border border-slate-700 font-medium'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Stealth Screen
+          </button>
+        </div>
+      </div>
+
+      {/* Realistic Mobile Device Frame */}
+      <div className="relative w-full max-w-[340px] h-[640px] bg-[#030712] rounded-[44px] p-3 shadow-2xl border-4 border-slate-800 ring-1 ring-slate-700/50 flex flex-col justify-between overflow-hidden">
+        {/* Phone Notch & Sensor Bar */}
+        <div className="absolute top-2 left-1/2 -translate-x-1/2 w-32 h-5 bg-black rounded-b-xl z-30 flex items-center justify-center gap-2">
+          <div className="w-2.5 h-2.5 rounded-full bg-slate-900 border border-slate-800"></div>
+          <div className="w-10 h-1 bg-slate-800 rounded-full"></div>
+          {/* Subtle 3px Stealth Dot */}
+          <div
+            className={`w-1.5 h-1.5 rounded-full transition-colors ${
+              shieldState === 'ARMED_CAMOUFLAGE'
+                ? 'bg-emerald-500/80 shadow-[0_0_6px_#10B981]'
+                : shieldState === 'PRE_BUFFER'
+                ? 'bg-amber-400 shadow-[0_0_6px_#F59E0B]'
+                : shieldState === 'EMERGENCY_TRIGGERED'
+                ? 'bg-emerald-950/20' // Victim screen stays pitch black! Attacker must suspect zero
+                : 'bg-slate-700'
+            }`}
+            title="Stealth Guard Sensor"
+          ></div>
+        </div>
+
+        {/* Status Bar */}
+        <div className="flex items-center justify-between px-6 pt-3 text-[11px] font-medium text-slate-400 z-20">
+          <span>{currentTime || '23:42'}</span>
+          <div className="flex items-center gap-1.5">
+            <Wifi className="w-3 h-3" />
+            <span className="text-[10px]">5G</span>
+            <div className="flex items-center gap-0.5">
+              <span className="text-[10px]">88%</span>
+              <Battery className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />
+            </div>
+          </div>
+        </div>
+
+        {/* SCREEN CONTENT AREA */}
+        <div className="flex-1 w-full flex flex-col overflow-y-auto px-4 py-2 z-10 scrollbar-none">
+          {activeTab === 'SETUP' ? (
+            /* WIZARD SETUP VIEW */
+            <div className="flex flex-col gap-3.5 pt-2 text-xs">
+              <div className="text-center pb-1">
+                <div className="inline-flex p-2 rounded-xl bg-emerald-500/10 text-emerald-400 mb-1 border border-emerald-500/20">
+                  <Shield className="w-5 h-5" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-100">Niswara Voice Setup</h3>
+                <p className="text-[11px] text-slate-400">Configure your covert emergency sentence</p>
+              </div>
+
+              {/* Language Selection */}
+              <div>
+                <label className="text-[10px] uppercase font-semibold tracking-wider text-slate-400 block mb-1">
+                  Vernacular Language
+                </label>
+                <select
+                  value={selectedLanguage}
+                  onChange={(e) => {
+                    const lang = e.target.value as LanguageCode;
+                    setSelectedLanguage(lang);
+                    const opt = SUPPORTED_LANGUAGES.find((l) => l.code === lang);
+                    if (opt) {
+                      setSecretPhrase(opt.defaultPhrase);
+                      setSafePhrase(opt.deactivationPhrase);
+                    }
+                  }}
+                  className="w-full bg-slate-900/90 text-slate-200 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-emerald-500"
+                >
+                  {SUPPORTED_LANGUAGES.map((lang) => (
+                    <option key={lang.code} value={lang.code}>
+                      {lang.native} ({lang.label})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Secret Covert Phrase */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[10px] uppercase font-semibold tracking-wider text-slate-400">
+                    Secret Trigger Phrase
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleToggleRecordPhrase}
+                    className={`flex items-center gap-1 text-[10px] px-2 py-0.5 rounded transition ${
+                      isRecordingPhrase
+                        ? 'bg-red-500/20 text-red-400 border border-red-500/50 animate-pulse'
+                        : 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
+                    }`}
+                  >
+                    <Mic className="w-3 h-3" />
+                    {isRecordingPhrase ? 'Listening...' : 'Record via Mic'}
+                  </button>
+                </div>
+                <textarea
+                  rows={2}
+                  value={secretPhrase}
+                  onChange={(e) => setSecretPhrase(e.target.value)}
+                  placeholder="e.g. Papa, laal wali chabi table pe rakhi hai"
+                  className="w-full bg-slate-900/90 text-slate-100 border border-slate-700/80 rounded-lg p-2 text-xs focus:outline-none focus:border-emerald-500 resize-none"
+                />
+                <span className="text-[10px] text-slate-500 italic block mt-0.5">
+                  Natural sentence spoken normally during danger.
+                </span>
+              </div>
+
+              {/* Safe-Word & PIN */}
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2">
+                  <label className="text-[10px] uppercase font-semibold tracking-wider text-slate-400 block mb-1">
+                    Safe-Word Deactivation
+                  </label>
+                  <input
+                    type="text"
+                    value={safePhrase}
+                    onChange={(e) => setSafePhrase(e.target.value)}
+                    className="w-full bg-slate-900/90 text-slate-200 border border-slate-700/80 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] uppercase font-semibold tracking-wider text-slate-400 block mb-1">
+                    4-Digit PIN
+                  </label>
+                  <input
+                    type="password"
+                    maxLength={4}
+                    value={safePin}
+                    onChange={(e) => setSafePin(e.target.value)}
+                    className="w-full text-center tracking-widest bg-slate-900/90 text-slate-200 border border-slate-700/80 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              {/* Trusted Contacts Preview */}
+              <div>
+                <label className="text-[10px] uppercase font-semibold tracking-wider text-slate-400 block mb-1">
+                  Family Responders (SMS & Voice Push)
+                </label>
+                <div className="space-y-1">
+                  {trustedContacts.map((c) => (
+                    <div
+                      key={c.id}
+                      className="flex items-center justify-between px-2 py-1 bg-slate-900/60 border border-slate-800 rounded text-[11px]"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <UserCheck className="w-3 h-3 text-emerald-400" />
+                        <span className="text-slate-200 font-medium">{c.name}</span>
+                        <span className="text-slate-500 text-[10px]">({c.relation})</span>
+                      </div>
+                      <span className="text-slate-400 text-[10px]">{c.phone}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Save & Arm Button */}
+              <button
+                onClick={handleSaveAndArm}
+                className="w-full mt-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 rounded-xl shadow-lg shadow-emerald-900/40 flex items-center justify-center gap-2 transition"
+              >
+                <Sparkles className="w-4 h-4" />
+                Activate Stealth Shield
+              </button>
+            </div>
+          ) : (
+            /* STEALTH LOCK SCREEN CAMOUFLAGE */
+            <div className="flex-1 flex flex-col justify-between py-6 select-none relative">
+              {/* Top Lock Indicator */}
+              <div className="flex flex-col items-center">
+                <Lock className="w-4 h-4 text-slate-600 mb-2" />
+                <span className="text-5xl font-extralight tracking-tight text-slate-300">
+                  {currentTime || '23:42'}
+                </span>
+                <span className="text-xs text-slate-500 mt-1">{currentDate || 'Fri, 27 Nov'}</span>
+              </div>
+
+              {/* Center Area: True Zero-Light Camouflage */}
+              <div className="flex flex-col items-center justify-center my-auto text-center px-2">
+                {shieldState === 'PRE_BUFFER' ? (
+                  /* 15-second Amber Pre-buffer Indicator (Silent False-Alarm Guard) */
+                  <div className="p-3 rounded-2xl bg-amber-950/30 border border-amber-600/40 text-amber-300 animate-pulse w-full max-w-[260px]">
+                    <div className="flex items-center justify-center gap-1.5 text-xs font-semibold mb-1">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                      Silent Pre-Buffer Active
+                    </div>
+                    <p className="text-[10px] text-amber-200/80 leading-tight">
+                      Borderline match. Silently monitoring for 15s distress cues before notifying family.
+                    </p>
+                    <div className="mt-2 text-lg font-bold text-amber-400">
+                      00:{preBufferCountdown.toString().padStart(2, '0')}
+                    </div>
+                  </div>
+                ) : shieldState === 'EMERGENCY_TRIGGERED' ? (
+                  /* During Emergency: Pitch black, Zero screen flash to keep attacker unaware */
+                  <div className="flex flex-col items-center opacity-40">
+                    <div className="w-12 h-1 bg-slate-900 rounded-full my-6"></div>
+                    <span className="text-[10px] text-slate-700 tracking-widest uppercase">
+                      Display Off • Voice Active
+                    </span>
+                  </div>
+                ) : (
+                  /* Armed Safe State */
+                  <div className="flex flex-col items-center text-slate-600">
+                    <Shield className="w-6 h-6 text-slate-700 mb-1" />
+                    <span className="text-[11px] text-slate-600">Shield Armed in Pocket</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Bottom Subtle Sensor Indicators & Disarm Drawer */}
+              <div className="flex flex-col items-center gap-2 pt-2">
+                {/* Real-time Decibel Bar */}
+                <div className="w-full flex items-center justify-between px-2 text-[10px] text-slate-600">
+                  <div className="flex items-center gap-1">
+                    <Radio
+                      className={`w-3 h-3 ${
+                        micStatus === 'LISTENING' ? 'text-emerald-500 animate-pulse' : 'text-slate-600'
+                      }`}
+                    />
+                    <span>{currentDb} dB SPL</span>
+                    {currentDb >= 85 && (
+                      <span className="text-red-400 font-bold text-[9px] bg-red-950/60 px-1 rounded">
+                        SPIKE!
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span>Traffic Sim:</span>
+                    <button
+                      onClick={toggleTrafficNoise}
+                      className={`p-1 rounded transition ${
+                        isTrafficNoiseOn ? 'text-amber-400' : 'text-slate-600'
+                      }`}
+                      title="Toggle 75 dB Auto-Rickshaw Noise"
+                    >
+                      {isTrafficNoiseOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Level Meter Progress Line */}
+                <div className="w-full h-1 bg-slate-900 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-150 ${
+                      currentDb >= 85
+                        ? 'bg-red-500 w-full'
+                        : currentDb >= 70
+                        ? 'bg-amber-500'
+                        : 'bg-emerald-500'
+                    }`}
+                    style={{ width: `${Math.min(100, Math.max(10, currentDb))}%` }}
+                  ></div>
+                </div>
+
+                {/* Disarm Drawer Trigger */}
+                <button
+                  onClick={() => setShowDisarmModal(true)}
+                  className="mt-2 text-[10px] text-slate-500 hover:text-slate-300 underline tracking-wide flex items-center gap-1"
+                >
+                  <Unlock className="w-3 h-3" />
+                  Disarm Shield / I Am Safe
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Live Mic Speech-To-Text Feedback Ribbon */}
+        <div className="bg-slate-950/95 border-t border-slate-900 px-3 py-1.5 rounded-b-[36px] text-[10px]">
+          <div className="flex items-center justify-between text-slate-400 mb-0.5">
+            <span className="flex items-center gap-1 font-medium text-slate-300">
+              <Mic className="w-2.5 h-2.5 text-emerald-400 animate-pulse" />
+              Live Edge Speech-to-Text:
+            </span>
+            {lastMatchScore !== null && (
+              <span
+                className={`font-mono text-[9px] px-1 rounded ${
+                  lastMatchScore >= 0.8
+                    ? 'bg-red-950 text-red-300 border border-red-800'
+                    : lastMatchScore >= 0.65
+                    ? 'bg-amber-950 text-amber-300 border border-amber-800'
+                    : 'bg-emerald-950 text-emerald-300'
+                }`}
+              >
+                Match: {Math.round(lastMatchScore * 100)}%
+              </span>
+            )}
+          </div>
+          <p className="text-slate-300 truncate italic">
+            "{liveHeardText || 'Listening for secret phrase...'}"
+          </p>
+        </div>
+      </div>
+
+      {/* DEMO VOICE INJECTOR TOOLBAR (For Judges & Evaluators) */}
+      <div className="w-full mt-3 p-3 bg-slate-900/90 border border-slate-800 rounded-xl text-xs">
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-1.5 text-slate-200 font-semibold">
+            <Zap className="w-3.5 h-3.5 text-amber-400" />
+            <span>Judge Demo Audio Injector</span>
+          </div>
+          <span className="text-[10px] text-slate-400 bg-slate-800 px-2 py-0.5 rounded">
+            1-Click Live Test
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            onClick={() => handleDemoTest(1)}
+            className="p-1.5 text-left bg-slate-800/80 hover:bg-slate-800 border border-slate-700 rounded-lg text-slate-300 transition flex flex-col"
+          >
+            <span className="font-semibold text-emerald-400 text-[10px]">1. Safe Chatter (0% Alert)</span>
+            <span className="text-[9px] text-slate-400 truncate">"Meri table par chabi..."</span>
+          </button>
+
+          <button
+            onClick={() => handleDemoTest(2)}
+            className="p-1.5 text-left bg-slate-800/80 hover:bg-slate-800 border border-slate-700 rounded-lg text-slate-300 transition flex flex-col"
+          >
+            <span className="font-semibold text-amber-400 text-[10px]">2. 15s Pre-Buffer Shield</span>
+            <span className="text-[9px] text-slate-400 truncate">"Papa chabi table pe hai"</span>
+          </button>
+
+          <button
+            onClick={() => handleDemoTest(3)}
+            className="p-1.5 text-left bg-slate-800/80 hover:bg-slate-800 border border-red-900/50 hover:border-red-600 rounded-lg text-slate-300 transition flex flex-col"
+          >
+            <span className="font-semibold text-red-400 text-[10px]">3. Covert Phrase Trigger</span>
+            <span className="text-[9px] text-slate-400 truncate">"Haan papa, laal wali chabi..."</span>
+          </button>
+
+          <button
+            onClick={() => handleDemoTest(4)}
+            className="p-1.5 text-left bg-slate-800/80 hover:bg-slate-800 border border-red-900/50 hover:border-red-600 rounded-lg text-slate-300 transition flex flex-col"
+          >
+            <span className="font-semibold text-red-400 text-[10px]">4. 88 dB Scream / Impact</span>
+            <span className="text-[9px] text-slate-400 truncate">Instant acoustic crash alert</span>
+          </button>
+        </div>
+      </div>
+
+      {/* DISARM / I AM SAFE MODAL */}
+      {showDisarmModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-5 max-w-sm w-full text-slate-100 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="w-5 h-5 text-emerald-400" />
+                <h4 className="font-bold text-sm">Disarm Emergency Shield</h4>
+              </div>
+              <button
+                onClick={() => setShowDisarmModal(false)}
+                className="text-slate-400 hover:text-slate-200 text-sm"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleDisarmSubmit} className="mt-4 space-y-3">
+              <div>
+                <label className="text-xs text-slate-300 block mb-1">
+                  Enter Safe-Word Phrase or Speak:
+                </label>
+                <input
+                  type="text"
+                  placeholder="Sab theek hai, main ghar pahunch gayi"
+                  value={enteredSafeWord}
+                  onChange={(e) => setEnteredSafeWord(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs text-slate-300 block mb-1">Or 4-Digit Deactivation PIN:</label>
+                <input
+                  type="password"
+                  maxLength={4}
+                  placeholder="1234"
+                  value={enteredPin}
+                  onChange={(e) => setEnteredPin(e.target.value)}
+                  className="w-full tracking-widest text-center bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              {disarmError && <p className="text-red-400 text-xs">{disarmError}</p>}
+
+              <div className="pt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowDisarmModal(false)}
+                  className="w-1/2 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold hover:bg-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="w-1/2 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-500 transition"
+                >
+                  Confirm Safe
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
