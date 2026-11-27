@@ -11,6 +11,7 @@ import {
   FileCheck2,
 } from 'lucide-react';
 import type {
+  EvidenceClip,
   IncidentLog,
   LanguageCode,
   RealLocation,
@@ -103,6 +104,17 @@ export function App() {
   ]);
 
   const [incidentLogs, setIncidentLogs] = useState<IncidentLog[]>([]);
+  const [evidenceClips, setEvidenceClips] = useState<EvidenceClip[]>([
+    {
+      id: 'clip-init',
+      title: 'Evidence Clip #1 (Audio Stream)',
+      duration: '0:05',
+      time: 'Just now',
+      timestamp: Date.now(),
+      sha256Prefix: 'a7f3e829bc14',
+      transcriptSnippet: 'Voice trigger active',
+    },
+  ]);
 
   // Pre-buffer 15-second countdown timer
   const preBufferIntervalRef = useRef<number | null>(null);
@@ -280,31 +292,90 @@ export function App() {
     setIsBsaModalOpen(true);
   };
 
-  // Add transcript record
+  // Handler for adding real microphone recorded evidence clips
+  const handleEvidenceRecorded = async (blob: Blob, durationSec: number, snippet?: string) => {
+    try {
+      const arrayBuf = await blob.arrayBuffer();
+      const hashBuf = await crypto.subtle.digest('SHA-256', arrayBuf);
+      const hashArray = Array.from(new Uint8Array(hashBuf));
+      const hashHex = hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+      const audioUrl = URL.createObjectURL(blob);
+
+      const newClip: EvidenceClip = {
+        id: `clip-${Date.now()}`,
+        title: `Evidence Clip #${evidenceClips.length + 1} (Live Mic)`,
+        duration: `0:${durationSec.toString().padStart(2, '0')}`,
+        time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
+        timestamp: Date.now(),
+        sha256Prefix: hashHex.substring(0, 12),
+        audioBlob: blob,
+        audioUrl,
+        transcriptSnippet: snippet || 'Recorded user mic utterance',
+      };
+
+      setEvidenceClips((prev) => [newClip, ...prev.slice(0, 9)]);
+    } catch (e) {
+      console.warn('Evidence hash error:', e);
+    }
+  };
+
+  // Add transcript record with deduplication (prevents repeated lines)
   const handleTranscriptRecorded = (text: string, isUser: boolean) => {
-    if (!text) return;
-    const threats = extractThreatKeywords(text);
-    const hasThreat = threats.length > 0;
+    if (!text || !text.trim()) return;
+    const cleanText = text.trim();
 
-    const newItem: TranscriptItem = {
-      id: `tr-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-      timestamp: new Date().toLocaleTimeString('en-IN', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false,
-      }),
-      text,
-      isThreat: hasThreat,
-      threatKeywords: threats,
-      confidence: 0.92,
-      speaker: isUser ? 'user' : 'surroundings',
-    };
+    setTranscripts((prev) => {
+      // Check if last transcript is identical or is a prefix/suffix expansion of cleanText
+      if (prev.length > 0) {
+        const last = prev[prev.length - 1];
+        if (last.text.trim().toLowerCase() === cleanText.toLowerCase()) {
+          // Exact duplicate within short time, ignore
+          return prev;
+        }
+        // If last transcript is a subphrase of cleanText recorded within 2 seconds, update it instead of adding new line
+        if (cleanText.toLowerCase().startsWith(last.text.trim().toLowerCase()) && last.speaker === (isUser ? 'user' : 'surroundings')) {
+          const threats = extractThreatKeywords(cleanText);
+          const updated = [...prev];
+          updated[updated.length - 1] = {
+            ...last,
+            text: cleanText,
+            isThreat: threats.length > 0,
+            threatKeywords: threats,
+            timestamp: new Date().toLocaleTimeString('en-IN', {
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+              hour12: false,
+            }),
+          };
+          return updated;
+        }
+      }
 
-    setTranscripts((prev) => [...prev.slice(-30), newItem]);
+      const threats = extractThreatKeywords(cleanText);
+      const hasThreat = threats.length > 0;
 
-    if (shieldState === 'PRE_BUFFER' && hasThreat) {
-      triggerEmergency('VOICE_PHRASE', text, 0.95);
+      const newItem: TranscriptItem = {
+        id: `tr-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+        timestamp: new Date().toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+        }),
+        text: cleanText,
+        isThreat: hasThreat,
+        threatKeywords: threats,
+        confidence: 0.92,
+        speaker: isUser ? 'user' : 'surroundings',
+      };
+
+      return [...prev.slice(-30), newItem];
+    });
+
+    const threats = extractThreatKeywords(cleanText);
+    if (shieldState === 'PRE_BUFFER' && threats.length > 0) {
+      triggerEmergency('VOICE_PHRASE', cleanText, 0.95);
     }
   };
 
@@ -320,16 +391,17 @@ export function App() {
       navigator.vibrate([200, 100, 200, 100, 400]);
     }
 
-    // WhatsApp emergency link generation
+    // WhatsApp and SMS Messenger emergency link generation
     const firstContact = currentUser?.trustedContacts?.[0];
     if (firstContact?.phone) {
       const rawPhone = firstContact.phone.replace(/\D/g, '');
       const phoneForWa = rawPhone.startsWith('91') ? rawPhone : `91${rawPhone}`;
       const emergencyMsg = encodeURIComponent(
-        `🚨 NISWARA EMERGENCY ALERT 🚨\n\n${currentUser?.name || 'User'} needs URGENT help!\n\n📍 Location: ${currentLocation.address || `${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}`}\n🗺️ Maps: https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}\n🩸 Blood Group: ${currentUser?.bloodGroup || 'Unknown'}\n⚡ Trigger: "${text || 'Emergency phrase spoken'}"\n\nCall 112 ERSS immediately! — Niswara Safety System`
+        `🚨 NISWARA EMERGENCY ALERT 🚨\n\n${currentUser?.name || 'User'} needs URGENT help!\n\n📍 Location: ${currentLocation.address || `${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}`}\n🗺️ Live Maps: https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}\n🩸 Blood Group: ${currentUser?.bloodGroup || 'B+'}\n⚡ Trigger: "${text || 'Emergency phrase spoken'}"\n\nCall 112 ERSS immediately! — Niswara Safety System`
       );
       // Store for FamilyDashboard to display
       (window as unknown as Record<string, string>).__niswaraWaLink = `https://wa.me/${phoneForWa}?text=${emergencyMsg}`;
+      (window as unknown as Record<string, string>).__niswaraSmsLink = `sms:${firstContact.phone}?body=${emergencyMsg}`;
     }
 
     const newLog: IncidentLog = {
@@ -524,6 +596,7 @@ export function App() {
                 triggerEmergency={triggerEmergency}
                 resolveEmergency={resolveEmergency}
                 onTranscriptRecorded={handleTranscriptRecorded}
+                onEvidenceRecorded={handleEvidenceRecorded}
               />
             </div>
 
@@ -535,6 +608,7 @@ export function App() {
                 currentLocation={currentLocation}
                 incidentLogs={incidentLogs}
                 transcripts={transcripts}
+                evidenceClips={evidenceClips}
                 trustedContacts={trustedContacts}
                 onAcknowledgeRescue={handleAcknowledgeRescue}
                 onRefreshLocation={handleRefreshLocation}

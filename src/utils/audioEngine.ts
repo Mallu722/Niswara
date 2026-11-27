@@ -21,6 +21,11 @@ class AudioEngine {
   private onDecibelCallback: ((db: number, isSpike: boolean) => void) | null = null;
   private spikeThresholdDb: number = 85;
 
+  // MediaRecorder for capturing real audio evidence
+  private mediaRecorder: MediaRecorder | null = null;
+  private recordedChunks: Blob[] = [];
+  private recordingStartTime: number = 0;
+
   private initContext(): AudioContext {
     if (!this.audioCtx) {
       const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -96,6 +101,71 @@ class AudioEngine {
       console.warn('Microphone monitoring access denied or unavailable:', err);
       return false;
     }
+  }
+
+  /**
+   * Starts recording real voice audio into an evidence clip
+   */
+  async startVoiceRecording(): Promise<boolean> {
+    try {
+      this.recordedChunks = [];
+      this.recordingStartTime = Date.now();
+
+      let stream = this.micStream;
+      if (!stream || !stream.active) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        this.micStream = stream;
+      }
+
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm')
+        ? 'audio/webm'
+        : MediaRecorder.isTypeSupported('audio/mp4')
+        ? 'audio/mp4'
+        : '';
+
+      this.mediaRecorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+
+      this.mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          this.recordedChunks.push(e.data);
+        }
+      };
+
+      this.mediaRecorder.start(200); // chunk every 200ms
+      return true;
+    } catch (err) {
+      console.warn('MediaRecorder error:', err);
+      return false;
+    }
+  }
+
+  /**
+   * Stops recording and returns the recorded Audio Blob along with duration
+   */
+  async stopVoiceRecording(): Promise<{ blob: Blob; durationSec: number } | null> {
+    return new Promise((resolve) => {
+      if (!this.mediaRecorder || this.mediaRecorder.state === 'inactive') {
+        resolve(null);
+        return;
+      }
+
+      const durationSec = Math.max(1, Math.round((Date.now() - this.recordingStartTime) / 1000));
+
+      this.mediaRecorder.onstop = () => {
+        const mimeType = this.mediaRecorder?.mimeType || 'audio/webm';
+        const blob = new Blob(this.recordedChunks, { type: mimeType });
+        this.recordedChunks = [];
+        resolve({ blob, durationSec });
+      };
+
+      try {
+        this.mediaRecorder.stop();
+      } catch {
+        resolve(null);
+      }
+    });
   }
 
   /**

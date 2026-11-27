@@ -66,6 +66,18 @@ export interface MatchResult {
   matchedTokens: string[];
 }
 
+export interface EvidenceClip {
+  id: string;
+  title: string;
+  duration: string;
+  time: string;
+  timestamp: number;
+  sha256Prefix: string;
+  audioBlob?: Blob;
+  audioUrl?: string;
+  transcriptSnippet?: string;
+}
+
 export interface UserProfile {
   id: string;
   name: string;

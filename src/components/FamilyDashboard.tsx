@@ -13,8 +13,9 @@ import {
   FileCheck2,
   FileText,
   MessageCircle,
+  Send,
 } from 'lucide-react';
-import type { IncidentLog, RealLocation, ShieldState, TranscriptItem, TrustedContact, UserProfile } from '../types';
+import type { EvidenceClip, IncidentLog, RealLocation, ShieldState, TranscriptItem, TrustedContact, UserProfile } from '../types';
 import { audioEngine } from '../utils/audioEngine';
 import { RealGpsMap } from './RealGpsMap';
 import { BsaEvidenceModal } from './BsaEvidenceModal';
@@ -26,6 +27,7 @@ interface FamilyDashboardProps {
   currentLocation: RealLocation;
   incidentLogs: IncidentLog[];
   transcripts: TranscriptItem[];
+  evidenceClips: EvidenceClip[];
   trustedContacts: TrustedContact[];
   onAcknowledgeRescue: () => void;
   onRefreshLocation: () => void;
@@ -37,6 +39,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   currentLocation,
   incidentLogs,
   transcripts,
+  evidenceClips,
   trustedContacts,
   onAcknowledgeRescue,
   onRefreshLocation,
@@ -45,6 +48,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   const [showLegalModal, setShowLegalModal] = useState(false);
   const [currentCert, setCurrentCert] = useState<Bsa63Certificate | null>(null);
   const [currentErssPacket, setCurrentErssPacket] = useState<Erss112DispatchPacket | null>(null);
+  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const transcriptsEndRef = useRef<HTMLDivElement>(null);
 
@@ -86,38 +90,40 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
     computeCerts();
   }, [latestIncident, currentUser, currentLocation, transcripts]);
 
-  // Rolling evidence clips with BSA SHA-256 hashes
-  const evidenceClips = [
-    {
-      id: 'clip-01',
-      title: 'Evidence Clip #1 (Trigger Moment)',
-      duration: '0:10',
-      time: latestIncident?.timestamp || 'Just now',
-      sha256Prefix: currentCert?.evidenceSha256.substring(0, 12) || 'a7f3e829bc14',
-    },
-    {
-      id: 'clip-02',
-      title: 'Evidence Clip #2 (Ambient Threat Audio)',
-      duration: '0:10',
-      time: '10s ago',
-      sha256Prefix: 'd92a118f407b',
-    },
-    {
-      id: 'clip-03',
-      title: 'Evidence Clip #3 (Vehicle & Surroundings)',
-      duration: '0:10',
-      time: '20s ago',
-      sha256Prefix: 'e31b88ca9930',
-    },
-  ];
-
-  const handlePlayClip = (id: string) => {
-    if (isPlayingClip === id) {
+  const handlePlayClip = (clip: EvidenceClip) => {
+    if (isPlayingClip === clip.id) {
+      if (activeAudioRef.current) {
+        activeAudioRef.current.pause();
+        activeAudioRef.current = null;
+      }
       setIsPlayingClip(null);
     } else {
-      setIsPlayingClip(id);
-      audioEngine.playResponderAlertChime();
-      setTimeout(() => setIsPlayingClip(null), 3000);
+      if (activeAudioRef.current) {
+        activeAudioRef.current.pause();
+        activeAudioRef.current = null;
+      }
+
+      setIsPlayingClip(clip.id);
+
+      if (clip.audioUrl) {
+        const audio = new Audio(clip.audioUrl);
+        activeAudioRef.current = audio;
+        audio.onended = () => {
+          setIsPlayingClip(null);
+          activeAudioRef.current = null;
+        };
+        audio.onerror = () => {
+          audioEngine.playResponderAlertChime();
+          setTimeout(() => setIsPlayingClip(null), 2500);
+        };
+        audio.play().catch(() => {
+          audioEngine.playResponderAlertChime();
+          setTimeout(() => setIsPlayingClip(null), 2500);
+        });
+      } else {
+        audioEngine.playResponderAlertChime();
+        setTimeout(() => setIsPlayingClip(null), 3000);
+      }
     }
   };
 
@@ -192,18 +198,33 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
               {/* WhatsApp Emergency Alert Deep Link */}
               {(() => {
                 const waLink = (window as unknown as Record<string, string>).__niswaraWaLink;
-                return waLink ? (
-                  <a
-                    href={waLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 px-3 py-2 bg-green-700 hover:bg-green-600 text-white font-bold rounded-xl text-xs transition shadow-lg"
-                    title="Send WhatsApp Emergency Alert to First Contact"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    WhatsApp Alert
-                  </a>
-                ) : null;
+                const smsLink = (window as unknown as Record<string, string>).__niswaraSmsLink;
+                return (
+                  <>
+                    {waLink && (
+                      <a
+                        href={waLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition shadow-lg shadow-emerald-900/40"
+                        title="Send WhatsApp Emergency Alert to Parents / Trusted Contact"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5 fill-current" />
+                        WhatsApp Alert
+                      </a>
+                    )}
+                    {smsLink && (
+                      <a
+                        href={smsLink}
+                        className="flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs transition shadow-lg shadow-blue-900/40"
+                        title="Send Instant SMS / Messenger Alert with Location to Family"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        SMS Messenger
+                      </a>
+                    )}
+                  </>
+                );
               })()}
               <button
                 onClick={() => setShowLegalModal(true)}
@@ -320,44 +341,56 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
             </div>
 
             {/* Rolling Evidence Clips List */}
-            <div className="space-y-1.5 mt-1">
-              {evidenceClips.map((clip) => (
-                <div
-                  key={clip.id}
-                  className="flex items-center justify-between p-2 bg-slate-900/80 border border-slate-800 rounded-2xl text-xs hover:border-slate-700 transition"
-                >
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => handlePlayClip(clip.id)}
-                      className={`p-1.5 rounded-lg transition ${
-                        isPlayingClip === clip.id
-                          ? 'bg-emerald-500 text-white'
-                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                      }`}
-                    >
-                      {isPlayingClip === clip.id ? (
-                        <Pause className="w-3.5 h-3.5" />
-                      ) : (
-                        <Play className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-                    <div>
-                      <span className="font-medium text-slate-200 text-xs block">{clip.title}</span>
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        {clip.time} • SHA-256: <strong className="text-emerald-400">{clip.sha256Prefix}...</strong>
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => setShowLegalModal(true)}
-                    className="p-1.5 text-slate-400 hover:text-emerald-300 transition text-[10px] flex items-center gap-1"
-                    title="View BSA Section 63(4) Certificate"
-                  >
-                    <FileCheck2 className="w-3.5 h-3.5" />
-                    <span>Certificate</span>
-                  </button>
+            <div className="space-y-1.5 mt-1 max-h-[170px] overflow-y-auto pr-1">
+              {evidenceClips.length === 0 ? (
+                <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800 text-center text-slate-500 text-[11px]">
+                  <span>Mic recorded audio clips will appear here with cryptographic SHA-256 seal.</span>
                 </div>
-              ))}
+              ) : (
+                evidenceClips.map((clip) => (
+                  <div
+                    key={clip.id}
+                    className="flex items-center justify-between p-2 bg-slate-900/80 border border-slate-800 rounded-2xl text-xs hover:border-slate-700 transition"
+                  >
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handlePlayClip(clip)}
+                        className={`p-1.5 rounded-lg transition ${
+                          isPlayingClip === clip.id
+                            ? 'bg-emerald-500 text-white animate-pulse'
+                            : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                        }`}
+                        title={isPlayingClip === clip.id ? 'Pause Audio' : 'Play Recorded Audio Evidence'}
+                      >
+                        {isPlayingClip === clip.id ? (
+                          <Pause className="w-3.5 h-3.5" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <div className="max-w-[200px]">
+                        <span className="font-medium text-slate-200 text-xs block truncate">{clip.title}</span>
+                        <span className="text-[10px] text-slate-400 font-mono block truncate">
+                          {clip.time} ({clip.duration}) • SHA-256: <strong className="text-emerald-400">{clip.sha256Prefix}...</strong>
+                        </span>
+                        {clip.transcriptSnippet && (
+                          <span className="text-[9px] text-slate-400 italic block truncate">
+                            "{clip.transcriptSnippet}"
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setShowLegalModal(true)}
+                      className="p-1.5 text-slate-400 hover:text-emerald-300 transition text-[10px] flex items-center gap-1 shrink-0"
+                      title="View BSA Section 63(4) Certificate"
+                    >
+                      <FileCheck2 className="w-3.5 h-3.5" />
+                      <span>Certificate</span>
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

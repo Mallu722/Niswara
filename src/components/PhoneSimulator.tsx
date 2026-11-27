@@ -45,6 +45,7 @@ interface PhoneSimulatorProps {
   triggerEmergency: (source: TriggerSource, text?: string, confidence?: number) => void;
   resolveEmergency: () => void;
   onTranscriptRecorded: (text: string, isUser: boolean) => void;
+  onEvidenceRecorded?: (blob: Blob, durationSec: number, snippet?: string) => void;
 }
 
 export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
@@ -68,6 +69,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
   triggerEmergency,
   resolveEmergency,
   onTranscriptRecorded,
+  onEvidenceRecorded,
 }) => {
   const [activeTab, setActiveTab] = useState<'SETUP' | 'CAMOUFLAGE'>('CAMOUFLAGE');
   const [isRecordingPhrase, setIsRecordingPhrase] = useState(false);
@@ -143,6 +145,11 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
             triggerEmergency('VOICE_PHRASE', transcript, match.score);
             if (listenMode === 'TAP_TO_TALK') {
               setIsTapTalking(false);
+              audioEngine.stopVoiceRecording().then((rec) => {
+                if (rec && onEvidenceRecorded) {
+                  onEvidenceRecorded(rec.blob, rec.durationSec, transcript);
+                }
+              });
             }
           } else if (match.status === 'PRE_BUFFER' && shieldState !== 'PRE_BUFFER') {
             setShieldState('PRE_BUFFER');
@@ -166,7 +173,19 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
     }
   }, [shieldState, selectedLanguage, secretPhrase, onTranscriptRecorded, triggerEmergency, setShieldState, listenMode, isTapTalking]);
 
-  // Pre-buffer 15-second false-alarm countdown management
+  // Handle Tap-to-Talk button toggle with real audio recording
+  const handleToggleTapToTalk = async () => {
+    if (isTapTalking) {
+      setIsTapTalking(false);
+      const recorded = await audioEngine.stopVoiceRecording();
+      if (recorded && onEvidenceRecorded) {
+        onEvidenceRecorded(recorded.blob, recorded.durationSec, liveHeardText || secretPhrase);
+      }
+    } else {
+      setIsTapTalking(true);
+      await audioEngine.startVoiceRecording();
+    }
+  };
   useEffect(() => {
     if (shieldState === 'PRE_BUFFER') {
       if (preBufferTimerRef.current) clearInterval(preBufferTimerRef.current);
@@ -381,7 +400,35 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                 <h3 className="text-sm font-bold text-slate-100">
                   {currentUser?.name || 'Personal'} Safety Settings
                 </h3>
-                <p className="text-[11px] text-slate-400">Customized phrases saved to your profile</p>
+                <p className="text-[11px] text-slate-400">Customized phrases & ICE medical tags saved</p>
+              </div>
+
+              {/* Editable Citizen Profile Fields */}
+              <div className="grid grid-cols-2 gap-2 p-2 bg-slate-900/60 rounded-xl border border-slate-800">
+                <div>
+                  <label className="text-[10px] uppercase font-semibold tracking-wider text-slate-400 block mb-0.5">
+                    Your Name
+                  </label>
+                  <input
+                    type="text"
+                    value={currentUser?.name || ''}
+                    onChange={(e) => onUpdateUser({ name: e.target.value })}
+                    placeholder="Citizen Name"
+                    className="w-full bg-slate-900 text-slate-100 border border-slate-700/80 rounded px-2 py-1 text-xs focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] uppercase font-semibold tracking-wider text-slate-400 block mb-0.5">
+                    Phone / Emergency ID
+                  </label>
+                  <input
+                    type="tel"
+                    value={currentUser?.phone || ''}
+                    onChange={(e) => onUpdateUser({ phone: e.target.value })}
+                    placeholder="+91 98XXX XXXXX"
+                    className="w-full bg-slate-900 text-slate-100 border border-slate-700/80 rounded px-2 py-1 text-xs focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
               </div>
 
               {/* Language Selection */}
@@ -746,13 +793,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                       <div className="flex flex-col items-center">
                         <button
                           type="button"
-                          onClick={() => {
-                            if (isTapTalking) {
-                              setIsTapTalking(false);
-                            } else {
-                              setIsTapTalking(true);
-                            }
-                          }}
+                          onClick={handleToggleTapToTalk}
                           className={`w-20 h-20 rounded-full flex flex-col items-center justify-center transition-all duration-300 shadow-xl ${
                             isTapTalking
                               ? 'bg-red-600 text-white shadow-red-900/60 scale-105 animate-pulse'
@@ -761,7 +802,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                         >
                           <Mic className={`w-7 h-7 ${isTapTalking ? 'animate-bounce' : ''}`} />
                           <span className="text-[9px] font-bold mt-1 uppercase tracking-wider">
-                            {isTapTalking ? 'Stop' : 'Tap & Speak'}
+                            {isTapTalking ? 'Stop & Save' : 'Tap & Speak'}
                           </span>
                         </button>
 
@@ -773,6 +814,19 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                             ? 'Say your covert phrase or safe-word now'
                             : 'Zero listening unless you tap this button'}
                         </span>
+
+                        {/* Quick User & Blood Group Badge with Settings Shortcut */}
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('SETUP')}
+                          className="mt-3 px-2 py-0.5 rounded-lg bg-slate-900/90 border border-slate-800 text-[10px] text-slate-300 hover:text-white hover:border-slate-700 flex items-center gap-1.5 transition"
+                          title="Click to edit name, blood group, phrase or contacts"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                          <span>{currentUser?.name || 'Citizen'}</span>
+                          <span className="text-red-400 font-bold font-mono">({currentUser?.bloodGroup || 'B+'})</span>
+                          <span className="text-slate-500 text-[9px] underline ml-0.5">Edit</span>
+                        </button>
                       </div>
                     ) : (
                       /* Continuous / Walk Mode Card */
