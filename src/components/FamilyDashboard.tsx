@@ -12,6 +12,7 @@ import {
   User,
   FileCheck2,
   FileText,
+  MessageCircle,
 } from 'lucide-react';
 import type { IncidentLog, RealLocation, ShieldState, TranscriptItem, TrustedContact, UserProfile } from '../types';
 import { audioEngine } from '../utils/audioEngine';
@@ -180,7 +181,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
             </div>
 
             {/* Emergency Action Buttons */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <a
                 href="tel:112"
                 className="flex items-center gap-1.5 px-3 py-2 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl text-xs transition shadow-lg shadow-red-900/40"
@@ -188,12 +189,28 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                 <Phone className="w-3.5 h-3.5 fill-current" />
                 Call 112 ERSS
               </a>
+              {/* WhatsApp Emergency Alert Deep Link */}
+              {(() => {
+                const waLink = (window as unknown as Record<string, string>).__niswaraWaLink;
+                return waLink ? (
+                  <a
+                    href={waLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1.5 px-3 py-2 bg-green-700 hover:bg-green-600 text-white font-bold rounded-xl text-xs transition shadow-lg"
+                    title="Send WhatsApp Emergency Alert to First Contact"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    WhatsApp Alert
+                  </a>
+                ) : null;
+              })()}
               <button
                 onClick={() => setShowLegalModal(true)}
                 className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium rounded-xl text-xs border border-slate-700 transition"
               >
                 <FileCheck2 className="w-3.5 h-3.5 text-red-400" />
-                BSA & 112 Dossier
+                BSA &amp; 112 Dossier
               </button>
             </div>
           </div>

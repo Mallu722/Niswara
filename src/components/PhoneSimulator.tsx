@@ -22,6 +22,7 @@ import type { LanguageCode, ShieldState, TriggerSource, TrustedContact, UserProf
 import { SUPPORTED_LANGUAGES, speechEngine } from '../utils/speechEngine';
 import { evaluateSecretPhraseMatch } from '../utils/phoneticMatcher';
 import { audioEngine } from '../utils/audioEngine';
+import { scorePhraseStrength, type PhraseStrengthResult } from '../utils/phraseStrengthScorer';
 
 interface PhoneSimulatorProps {
   shieldState: ShieldState;
@@ -79,6 +80,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
   const [currentTime, setCurrentTime] = useState('');
   const [currentDate, setCurrentDate] = useState('');
   const [micStatus, setMicStatus] = useState<'STANDBY' | 'LISTENING' | 'ERROR'>('STANDBY');
+  const [phraseStrength, setPhraseStrength] = useState<PhraseStrengthResult | null>(null);
 
   // Contact add drawer state
   const [showAddContact, setShowAddContact] = useState(false);
@@ -423,10 +425,70 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                   onChange={(e) => {
                     setSecretPhrase(e.target.value);
                     onUpdateUser({ secretPhrase: e.target.value });
+                    setPhraseStrength(scorePhraseStrength(e.target.value));
                   }}
                   placeholder="e.g. Papa, laal wali chabi table pe rakhi hai"
                   className="w-full bg-slate-900/90 text-slate-100 border border-slate-700/80 rounded-lg p-2 text-xs focus:outline-none focus:border-emerald-500 resize-none"
                 />
+                {/* Phrase Strength Meter */}
+                {secretPhrase && (() => {
+                  const strength = phraseStrength || scorePhraseStrength(secretPhrase);
+                  const colorMap: Record<string, string> = {
+                    emerald: 'bg-emerald-500',
+                    teal: 'bg-teal-400',
+                    sky: 'bg-sky-400',
+                    amber: 'bg-amber-400',
+                    red: 'bg-red-500',
+                  };
+                  const textColorMap: Record<string, string> = {
+                    emerald: 'text-emerald-400',
+                    teal: 'text-teal-400',
+                    sky: 'text-sky-400',
+                    amber: 'text-amber-400',
+                    red: 'text-red-400',
+                  };
+                  const barColor = colorMap[strength.color] ?? 'bg-slate-500';
+                  const textColor = textColorMap[strength.color] ?? 'text-slate-400';
+                  return (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="text-slate-400">Phrase Strength:</span>
+                        <span className={`font-bold ${textColor}`}>
+                          {strength.label} ({strength.score}/100)
+                        </span>
+                      </div>
+                      {/* Bar */}
+                      <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+                          style={{ width: `${strength.score}%` }}
+                        />
+                      </div>
+                      {/* Score breakdown micro-pills */}
+                      <div className="flex gap-1 flex-wrap">
+                        {[
+                          { label: 'Length', val: strength.details.lengthScore, max: 25 },
+                          { label: 'Covert', val: strength.details.uniquenessScore, max: 25 },
+                          { label: 'Phonetic', val: strength.details.phoneticScore, max: 25 },
+                          { label: 'Hinglish', val: strength.details.diversityScore, max: 25 },
+                        ].map((d) => (
+                          <span
+                            key={d.label}
+                            className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700"
+                          >
+                            {d.label}: {d.val}/{d.max}
+                          </span>
+                        ))}
+                      </div>
+                      {/* First tip */}
+                      {strength.tips[0] && (
+                        <p className={`text-[9px] leading-tight ${textColor} opacity-80`}>
+                          💡 {strength.tips[0]}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Safe-Word & PIN */}

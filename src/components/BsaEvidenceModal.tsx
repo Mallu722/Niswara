@@ -72,7 +72,7 @@ ${certificate.legalAdmissibilityStatement}
 
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-slate-900 border border-slate-700/80 rounded-3xl p-6 sm:p-7 max-w-2xl w-full text-slate-100 shadow-2xl relative my-6">
+      <div className="bsa-print-target bg-slate-900 border border-slate-700/80 rounded-3xl p-6 sm:p-7 max-w-2xl w-full text-slate-100 shadow-2xl relative my-6">
         {/* Top Header */}
         <div className="flex items-start justify-between pb-3 border-b border-slate-800">
           <div className="flex items-center gap-2.5">

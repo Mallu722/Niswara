@@ -89,3 +89,77 @@
 .crimson-pulse {
   animation: pulse-crimson 1.5s ease-in-out infinite;
 }
+
+/* ══════════════════════════════════════════════════════════
+   BSA 2023 Sec 63(4) Evidence Certificate — Print Styles
+   Renders a clean, court-ready document when printed / saved as PDF
+   ══════════════════════════════════════════════════════════ */
+@media print {
+  /* Hide everything except the BSA modal content */
+  body > * {
+    display: none !important;
+  }
+
+  /* Show only the print-target element */
+  .bsa-print-target {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    background: white !important;
+    color: black !important;
+    padding: 32px !important;
+    font-family: 'Courier New', Courier, monospace !important;
+    font-size: 11pt !important;
+    line-height: 1.6 !important;
+  }
+
+  .bsa-print-target h1,
+  .bsa-print-target h2,
+  .bsa-print-target h3 {
+    color: #000 !important;
+    page-break-after: avoid;
+  }
+
+  .bsa-print-target .print-section {
+    border: 1px solid #999;
+    padding: 12px;
+    margin-bottom: 16px;
+    page-break-inside: avoid;
+  }
+
+  .bsa-print-target .print-hash {
+    font-family: 'Courier New', monospace;
+    font-size: 9pt;
+    word-break: break-all;
+    background: #f4f4f4;
+    padding: 6px;
+    border: 1px solid #ccc;
+  }
+
+  .bsa-print-target .print-label {
+    font-weight: bold;
+    text-transform: uppercase;
+    font-size: 9pt;
+    letter-spacing: 0.05em;
+    color: #333;
+  }
+
+  .bsa-print-target .print-seal {
+    border: 3px double #000;
+    padding: 8px;
+    text-align: center;
+    font-weight: bold;
+    margin-top: 20px;
+  }
+
+  /* Page settings */
+  @page {
+    size: A4;
+    margin: 20mm;
+  }
+
+  /* Hide non-printable UI chrome */
+  nav, footer, .no-print {
+    display: none !important;
+  }
+}

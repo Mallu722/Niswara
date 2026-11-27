@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import confetti from 'canvas-confetti';
 import {
   Shield,
@@ -30,6 +30,7 @@ import { CompetitorTable } from './components/CompetitorTable';
 import { AuthModal } from './components/AuthModal';
 import { DpdpConsentModal } from './components/DpdpConsentModal';
 import { BsaEvidenceModal } from './components/BsaEvidenceModal';
+import { IncidentHistory } from './components/IncidentHistory';
 import { audioEngine } from './utils/audioEngine';
 import { extractThreatKeywords } from './utils/phoneticMatcher';
 import { storageService } from './services/storageService';
@@ -105,6 +106,9 @@ export function App() {
 
   // Pre-buffer 15-second countdown timer
   const preBufferIntervalRef = useRef<number | null>(null);
+  // Wake Lock API ref (keeps screen on while armed — critical for real use)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const wakeLockRef = useRef<any>(null);
 
   // Synchronize state whenever currentUser changes (Login/Signup/Profile change)
   useEffect(() => {
@@ -185,6 +189,37 @@ export function App() {
     return () => {
       if (preBufferIntervalRef.current) clearInterval(preBufferIntervalRef.current);
     };
+  }, [shieldState]);
+
+  // ══════════════════════════════════════════════════════
+  // WAKE LOCK API: Keep screen alive while armed (critical for real use)
+  // ══════════════════════════════════════════════════════
+  useEffect(() => {
+    const requestWakeLock = async () => {
+      try {
+        if ('wakeLock' in navigator) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          wakeLockRef.current = await (navigator as any).wakeLock.request('screen');
+        }
+      } catch {
+        // WakeLock not available or permission denied — silent fail
+      }
+    };
+    const releaseWakeLock = async () => {
+      try {
+        if (wakeLockRef.current) {
+          await wakeLockRef.current.release();
+          wakeLockRef.current = null;
+        }
+      } catch { /* silent */ }
+    };
+
+    if (shieldState === 'ARMED_CAMOUFLAGE' || shieldState === 'PRE_BUFFER') {
+      requestWakeLock();
+    } else {
+      releaseWakeLock();
+    }
+    return () => { releaseWakeLock(); };
   }, [shieldState]);
 
   // Update user profile persistently
@@ -274,11 +309,28 @@ export function App() {
   };
 
   // Trigger Emergency Action
-  const triggerEmergency = (source: TriggerSource, text?: string, confidence?: number) => {
+  const triggerEmergency = useCallback((source: TriggerSource, text?: string, confidence?: number) => {
     if (shieldState === 'EMERGENCY_TRIGGERED') return;
 
     setShieldState('EMERGENCY_TRIGGERED');
     audioEngine.playResponderAlertChime();
+
+    // Vibration API: haptic feedback so victim feels confirmation silently
+    if ('vibrate' in navigator) {
+      navigator.vibrate([200, 100, 200, 100, 400]);
+    }
+
+    // WhatsApp emergency link generation
+    const firstContact = currentUser?.trustedContacts?.[0];
+    if (firstContact?.phone) {
+      const rawPhone = firstContact.phone.replace(/\D/g, '');
+      const phoneForWa = rawPhone.startsWith('91') ? rawPhone : `91${rawPhone}`;
+      const emergencyMsg = encodeURIComponent(
+        `🚨 NISWARA EMERGENCY ALERT 🚨\n\n${currentUser?.name || 'User'} needs URGENT help!\n\n📍 Location: ${currentLocation.address || `${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}`}\n🗺️ Maps: https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}\n🩸 Blood Group: ${currentUser?.bloodGroup || 'Unknown'}\n⚡ Trigger: "${text || 'Emergency phrase spoken'}"\n\nCall 112 ERSS immediately! — Niswara Safety System`
+      );
+      // Store for FamilyDashboard to display
+      (window as unknown as Record<string, string>).__niswaraWaLink = `https://wa.me/${phoneForWa}?text=${emergencyMsg}`;
+    }
 
     const newLog: IncidentLog = {
       id: `INC-${Date.now()}`,
@@ -299,7 +351,8 @@ export function App() {
 
     const updatedList = storageService.saveIncident(newLog);
     setIncidentLogs(updatedList);
-  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shieldState, currentUser, currentLocation, currentDb, secretPhrase]);
 
   // Resolve Emergency Action
   const resolveEmergency = () => {
@@ -323,9 +376,55 @@ export function App() {
       spread: 80,
       origin: { y: 0.5 },
     });
+    // Vibrate to confirm rescue acknowledged
+    if ('vibrate' in navigator) navigator.vibrate([100, 50, 100]);
+    // Build WhatsApp link for first responder
+    const firstContact = currentUser?.trustedContacts?.[0];
+    if (firstContact?.phone) {
+      const rawPhone = firstContact.phone.replace(/\D/g, '');
+      const phoneForWa = rawPhone.startsWith('91') ? rawPhone : `91${rawPhone}`;
+      const safeMsg = encodeURIComponent(
+        `✅ Niswara: ${currentUser?.name || 'User'} has acknowledged they are SAFE. Emergency has been resolved. — Niswara Safety System`
+      );
+      window.open(`https://wa.me/${phoneForWa}?text=${safeMsg}`, '_blank');
+    }
     alert(
       `Rescue Acknowledged! Police PCR Dispatch and ${trustedContacts.map((c) => c.name).join(', ')} notified. Real-time GPS stream locked at ${currentLocation.address}.`
     );
+  };
+
+  // Handle opening BSA modal for a specific incident (from IncidentHistory)
+  const handleOpenIncidentBsa = async (incident: IncidentLog) => {
+    const cert = await generateBsa63Certificate({
+      incidentId: incident.id,
+      userName: currentUser?.name || 'Protected User',
+      userPhone: currentUser?.phone || '+91 XXXXX XXXXX',
+      triggerText: incident.triggerText,
+      triggerSource: incident.triggerSource,
+      location: incident.location,
+      transcriptsText: transcripts.map((t) => t.text).join(' '),
+    });
+    setPreviewCert(cert);
+    const packet = await formatErss112Packet({
+      incidentId: incident.id,
+      user: currentUser,
+      location: incident.location,
+      triggerText: incident.triggerText,
+      triggerSource: incident.triggerSource,
+      acousticLevel: incident.acousticLevel,
+      threatKeywords: transcripts.flatMap((t) => t.threatKeywords),
+    });
+    setPreviewErss(packet);
+    setIsBsaModalOpen(true);
+  };
+
+  // Clear incident history (DPDP erase)
+  const handleClearIncidentHistory = () => {
+    if (!currentUser) return;
+    if (window.confirm('Delete all incident logs for this user? This cannot be undone.')) {
+      storageService.clearIncidents(currentUser.id);
+      setIncidentLogs([]);
+    }
   };
 
   const scrollToSimulator = () => {
@@ -456,6 +555,16 @@ export function App() {
 
         {/* Section 5: Competitive Comparison Matrix */}
         <CompetitorTable />
+
+        {/* Section 5b: Incident History — user's personal BSA-sealed log */}
+        <div className="border-t border-slate-900">
+          <IncidentHistory
+            incidentLogs={incidentLogs}
+            currentUser={currentUser}
+            onOpenBsa={handleOpenIncidentBsa}
+            onClearHistory={handleClearIncidentHistory}
+          />
+        </div>
 
         {/* Section 6: National Mission & Impact in India */}
         <section id="impact" className="py-16 bg-[#0B0F19] border-t border-slate-900">

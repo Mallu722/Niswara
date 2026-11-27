@@ -172,6 +172,10 @@ class StorageService {
     localStorage.setItem(`${INCIDENTS_KEY_PREFIX}${userId}`, JSON.stringify(updated));
     return updated;
   }
+
+  clearIncidents(userId: string): void {
+    localStorage.removeItem(`${INCIDENTS_KEY_PREFIX}${userId}`);
+  }
 }
 
 export const storageService = new StorageService();
