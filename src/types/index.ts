@@ -19,8 +19,20 @@ export type ShieldState = 'DISARMED' | 'ARMED_CAMOUFLAGE' | 'PRE_BUFFER' | 'EMER
 
 export type TriggerSource = 'VOICE_PHRASE' | 'ACOUSTIC_SPIKE' | 'MANUAL_INJECT';
 
+export interface RealLocation {
+  lat: number;
+  lng: number;
+  accuracy: number;
+  speed: number | null;
+  heading: number | null;
+  timestamp: number;
+  address: string;
+  isRealGps: boolean;
+}
+
 export interface IncidentLog {
   id: string;
+  userId: string;
   timestamp: string;
   triggerSource: TriggerSource;
   confidenceScore: number;
@@ -28,11 +40,7 @@ export interface IncidentLog {
   acousticLevel: number;
   status: 'ACTIVE' | 'RESOLVED';
   deactivatedAt?: string;
-  coordinates: {
-    lat: number;
-    lng: number;
-    locationName: string;
-  };
+  location: RealLocation;
 }
 
 export interface TranscriptItem {
@@ -52,4 +60,19 @@ export interface MatchResult {
   normalizedTarget: string;
   status: 'TRIGGER' | 'PRE_BUFFER' | 'SAFE';
   matchedTokens: string[];
+}
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  password?: string;
+  secretPhrase: string;
+  safePhrase: string;
+  safePin: string;
+  language: LanguageCode;
+  trustedContacts: TrustedContact[];
+  privacyConsentGiven: boolean;
+  createdAt: string;
 }

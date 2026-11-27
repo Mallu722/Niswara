@@ -1,0 +1,164 @@
+import React, { useEffect, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { Crosshair, MapPin, Navigation2, RefreshCw } from 'lucide-react';
+import type { RealLocation } from '../types';
+
+interface RealGpsMapProps {
+  location: RealLocation;
+  isEmergency: boolean;
+  onRefreshLocation?: () => void;
+}
+
+export const RealGpsMap: React.FC<RealGpsMapProps> = ({
+  location,
+  isEmergency,
+  onRefreshLocation,
+}) => {
+  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapInstanceRef = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  const accuracyCircleRef = useRef<L.Circle | null>(null);
+
+  // Initialize Leaflet map
+  useEffect(() => {
+    if (!mapContainerRef.current) return;
+
+    if (!mapInstanceRef.current) {
+      const map = L.map(mapContainerRef.current, {
+        center: [location.lat, location.lng],
+        zoom: 16,
+        zoomControl: false,
+        attributionControl: false,
+      });
+
+      // Dark style tile layer from CartoDB or OpenStreetMap
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        maxZoom: 19,
+        subdomains: 'abcd',
+      }).addTo(map);
+
+      mapInstanceRef.current = map;
+    }
+
+    return () => {
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+      }
+    };
+  }, []);
+
+  // Update marker position & pulsing circle whenever location or emergency state changes
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    const latLng: L.LatLngExpression = [location.lat, location.lng];
+
+    // Smooth pan to location
+    map.setView(latLng, map.getZoom() || 16, { animate: true });
+
+    // Custom pulsing SVG Pin icon
+    const markerHtml = `
+      <div style="position: relative; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;">
+        <div style="
+          position: absolute;
+          width: ${isEmergency ? '36px' : '24px'};
+          height: ${isEmergency ? '36px' : '24px'};
+          border-radius: 50%;
+          background: ${isEmergency ? 'rgba(239, 68, 68, 0.4)' : 'rgba(16, 185, 129, 0.35)'};
+          animation: ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+        "></div>
+        <div style="
+          width: 18px;
+          height: 18px;
+          border-radius: 50%;
+          background: ${isEmergency ? '#EF4444' : '#10B981'};
+          border: 3px solid #FFFFFF;
+          box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+          position: relative;
+          z-index: 10;
+        "></div>
+      </div>
+    `;
+
+    const customIcon = L.divIcon({
+      html: markerHtml,
+      className: 'niswara-gps-pin',
+      iconSize: [36, 36],
+      iconAnchor: [18, 18],
+    });
+
+    if (markerRef.current) {
+      markerRef.current.setLatLng(latLng);
+      markerRef.current.setIcon(customIcon);
+    } else {
+      markerRef.current = L.marker(latLng, { icon: customIcon }).addTo(map);
+    }
+
+    // Accuracy Circle
+    const accuracyRadius = Math.max(15, location.accuracy || 20);
+    if (accuracyCircleRef.current) {
+      accuracyCircleRef.current.setLatLng(latLng);
+      accuracyCircleRef.current.setRadius(accuracyRadius);
+      accuracyCircleRef.current.setStyle({
+        color: isEmergency ? '#EF4444' : '#10B981',
+        fillColor: isEmergency ? '#EF4444' : '#10B981',
+        fillOpacity: isEmergency ? 0.2 : 0.1,
+      });
+    } else {
+      accuracyCircleRef.current = L.circle(latLng, {
+        radius: accuracyRadius,
+        color: isEmergency ? '#EF4444' : '#10B981',
+        fillColor: isEmergency ? '#EF4444' : '#10B981',
+        fillOpacity: isEmergency ? 0.2 : 0.1,
+        weight: 1.5,
+      }).addTo(map);
+    }
+  }, [location, isEmergency]);
+
+  return (
+    <div className="relative w-full h-[230px] rounded-xl overflow-hidden border border-slate-800 bg-[#070B14]">
+      {/* Real Map Container */}
+      <div ref={mapContainerRef} className="w-full h-full z-0" />
+
+      {/* Real Coordinates & Geocoded Address Bar */}
+      <div className="absolute top-2 left-2 right-2 z-10 flex items-center justify-between pointer-events-none">
+        <div className="bg-slate-950/90 backdrop-blur-md border border-slate-800 rounded-lg px-2.5 py-1 text-[11px] text-slate-200 font-medium flex items-center gap-1.5 shadow-lg pointer-events-auto max-w-[80%] truncate">
+          <MapPin className={`w-3.5 h-3.5 shrink-0 ${isEmergency ? 'text-red-400' : 'text-emerald-400'}`} />
+          <span className="truncate">{location.address || `${location.lat.toFixed(4)}°, ${location.lng.toFixed(4)}°`}</span>
+        </div>
+
+        {onRefreshLocation && (
+          <button
+            onClick={onRefreshLocation}
+            className="p-1.5 bg-slate-950/90 backdrop-blur-md border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-white rounded-lg shadow-lg pointer-events-auto transition"
+            title="Refresh GPS Position"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      {/* Bottom Telemetry Bar */}
+      <div className="absolute bottom-2 left-2 right-2 z-10 flex items-center justify-between pointer-events-none text-[10px]">
+        <div className="bg-slate-950/90 backdrop-blur-md border border-slate-800 rounded-lg px-2 py-0.5 text-slate-300 font-mono flex items-center gap-1.5 shadow-lg pointer-events-auto">
+          <Crosshair className="w-3 h-3 text-amber-400" />
+          <span>
+            {location.lat.toFixed(5)}° N, {location.lng.toFixed(5)}° E
+          </span>
+          <span className="text-slate-500">• ±{location.accuracy}m</span>
+        </div>
+
+        <div className="bg-slate-950/90 backdrop-blur-md border border-slate-800 rounded-lg px-2 py-0.5 text-emerald-400 font-medium flex items-center gap-1 shadow-lg pointer-events-auto">
+          <Navigation2 className="w-3 h-3 text-emerald-400" />
+          <span>{location.speed !== null ? `${location.speed} km/h` : '0 km/h'}</span>
+          <span className="text-slate-500 text-[9px] uppercase">
+            ({location.isRealGps ? 'Live Device GPS' : 'Baseline'})
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};

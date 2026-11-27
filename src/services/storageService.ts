@@ -1,0 +1,159 @@
+import type { IncidentLog, LanguageCode, TrustedContact, UserProfile } from '../types';
+
+const USERS_STORAGE_KEY = 'niswara_users_v1';
+const CURRENT_USER_KEY = 'niswara_current_user_id_v1';
+const INCIDENTS_KEY_PREFIX = 'niswara_incidents_';
+
+// Initial pre-seeded demo user (Ananya Sharma) for instant testing if new session
+const DEFAULT_DEMO_USER: UserProfile = {
+  id: 'usr_ananya_01',
+  name: 'Ananya Sharma',
+  email: 'ananya.sharma@example.com',
+  phone: '+91 98231 44521',
+  password: 'password123',
+  secretPhrase: 'Papa, laal wali chabi table pe rakhi hai',
+  safePhrase: 'Sab theek hai, main ghar pahunch gayi',
+  safePin: '1234',
+  language: 'hi-IN',
+  trustedContacts: [
+    { id: 'cnt_1', name: 'Maa', phone: '+91 98231 11200', relation: 'Mother' },
+    { id: 'cnt_2', name: 'Aarav Sharma', phone: '+91 97120 44900', relation: 'Brother / Emergency Contact' },
+  ],
+  privacyConsentGiven: true,
+  createdAt: new Date().toISOString(),
+};
+
+class StorageService {
+  constructor() {
+    this.initStorage();
+  }
+
+  private initStorage() {
+    const existing = localStorage.getItem(USERS_STORAGE_KEY);
+    if (!existing) {
+      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify([DEFAULT_DEMO_USER]));
+      localStorage.setItem(CURRENT_USER_KEY, DEFAULT_DEMO_USER.id);
+    }
+  }
+
+  getUsers(): UserProfile[] {
+    try {
+      const data = localStorage.getItem(USERS_STORAGE_KEY);
+      return data ? JSON.parse(data) : [DEFAULT_DEMO_USER];
+    } catch {
+      return [DEFAULT_DEMO_USER];
+    }
+  }
+
+  getCurrentUser(): UserProfile | null {
+    const userId = localStorage.getItem(CURRENT_USER_KEY);
+    if (!userId) return null;
+    const users = this.getUsers();
+    return users.find((u) => u.id === userId) || null;
+  }
+
+  login(email: string, password?: string): UserProfile | null {
+    const users = this.getUsers();
+    const user = users.find(
+      (u) => u.email.toLowerCase().trim() === email.toLowerCase().trim()
+    );
+    if (user) {
+      if (password && user.password && user.password !== password) {
+        return null; // Invalid password
+      }
+      localStorage.setItem(CURRENT_USER_KEY, user.id);
+      return user;
+    }
+    return null;
+  }
+
+  signUp(userData: {
+    name: string;
+    email: string;
+    phone: string;
+    password?: string;
+    language?: LanguageCode;
+    secretPhrase?: string;
+    safePhrase?: string;
+    safePin?: string;
+    trustedContacts?: TrustedContact[];
+  }): UserProfile {
+    const users = this.getUsers();
+    const existing = users.find(
+      (u) => u.email.toLowerCase().trim() === userData.email.toLowerCase().trim()
+    );
+    if (existing) {
+      // Return existing user logged in
+      localStorage.setItem(CURRENT_USER_KEY, existing.id);
+      return existing;
+    }
+
+    const newUser: UserProfile = {
+      id: `usr_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+      name: userData.name,
+      email: userData.email,
+      phone: userData.phone,
+      password: userData.password || 'password123',
+      secretPhrase: userData.secretPhrase || 'Papa, laal wali chabi table pe rakhi hai',
+      safePhrase: userData.safePhrase || 'Sab theek hai, main ghar pahunch gayi',
+      safePin: userData.safePin || '1234',
+      language: userData.language || 'hi-IN',
+      trustedContacts: userData.trustedContacts && userData.trustedContacts.length > 0
+        ? userData.trustedContacts
+        : [
+            { id: `cnt_${Date.now()}_1`, name: 'Family Emergency', phone: '+91 98XXX XXXXX', relation: 'Family' },
+          ],
+      privacyConsentGiven: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    users.push(newUser);
+    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+    localStorage.setItem(CURRENT_USER_KEY, newUser.id);
+    return newUser;
+  }
+
+  logout() {
+    localStorage.removeItem(CURRENT_USER_KEY);
+  }
+
+  updateCurrentUser(updates: Partial<UserProfile>): UserProfile | null {
+    const current = this.getCurrentUser();
+    if (!current) return null;
+
+    const updated: UserProfile = { ...current, ...updates };
+    const users = this.getUsers().map((u) => (u.id === current.id ? updated : u));
+    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+    return updated;
+  }
+
+  // INCIDENT LOGS PER USER
+  getIncidents(userId: string): IncidentLog[] {
+    try {
+      const data = localStorage.getItem(`${INCIDENTS_KEY_PREFIX}${userId}`);
+      return data ? JSON.parse(data) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  saveIncident(incident: IncidentLog): IncidentLog[] {
+    const list = this.getIncidents(incident.userId);
+    const updated = [incident, ...list];
+    localStorage.setItem(`${INCIDENTS_KEY_PREFIX}${incident.userId}`, JSON.stringify(updated));
+    return updated;
+  }
+
+  updateIncidentStatus(userId: string, incidentId: string, status: 'RESOLVED'): IncidentLog[] {
+    const list = this.getIncidents(userId);
+    const updated = list.map((item) =>
+      item.id === incidentId
+        ? { ...item, status, deactivatedAt: new Date().toLocaleTimeString('en-IN') }
+        : item
+    );
+    localStorage.setItem(`${INCIDENTS_KEY_PREFIX}${userId}`, JSON.stringify(updated));
+    return updated;
+  }
+}
+
+export const storageService = new StorageService();

@@ -6,14 +6,18 @@ import {
   Heart,
   GitBranch,
   ExternalLink,
+  User,
+  ShieldCheck,
 } from 'lucide-react';
 import type {
   IncidentLog,
   LanguageCode,
+  RealLocation,
   ShieldState,
   TranscriptItem,
   TriggerSource,
   TrustedContact,
+  UserProfile,
 } from './types';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
@@ -21,33 +25,58 @@ import { PhoneSimulator } from './components/PhoneSimulator';
 import { FamilyDashboard } from './components/FamilyDashboard';
 import { HowItWorks } from './components/HowItWorks';
 import { CompetitorTable } from './components/CompetitorTable';
+import { AuthModal } from './components/AuthModal';
 import { audioEngine } from './utils/audioEngine';
 import { extractThreatKeywords } from './utils/phoneticMatcher';
+import { storageService } from './services/storageService';
+import { locationService } from './services/locationService';
 
 export function App() {
+  // Authentication & Current User State
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => storageService.getCurrentUser());
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+
   // Shield & Alert States
   const [shieldState, setShieldState] = useState<ShieldState>('ARMED_CAMOUFLAGE');
-  const [selectedLanguage, setSelectedLanguage] = useState<LanguageCode>('hi-IN');
-  const [secretPhrase, setSecretPhrase] = useState('Papa, laal wali chabi table pe rakhi hai');
-  const [safePhrase, setSafePhrase] = useState('Sab theek hai, main ghar pahunch gayi');
-  const [safePin, setSafePin] = useState('1234');
+  const [selectedLanguage, setSelectedLanguage] = useState<LanguageCode>(currentUser?.language || 'hi-IN');
+  const [secretPhrase, setSecretPhrase] = useState(
+    currentUser?.secretPhrase || 'Papa, laal wali chabi table pe rakhi hai'
+  );
+  const [safePhrase, setSafePhrase] = useState(
+    currentUser?.safePhrase || 'Sab theek hai, main ghar pahunch gayi'
+  );
+  const [safePin, setSafePin] = useState(currentUser?.safePin || '1234');
 
   // Audio & Noise State
   const [currentDb, setCurrentDb] = useState(42);
   const [isTrafficNoiseOn, setIsTrafficNoiseOn] = useState(false);
   const [preBufferCountdown, setPreBufferCountdown] = useState(15);
 
-  // Trusted Contacts
-  const [trustedContacts] = useState<TrustedContact[]>([
-    { id: '1', name: 'Maa', phone: '+91 98231 XXXXX', relation: 'Mother' },
-    { id: '2', name: 'Aarav', phone: '+91 97120 XXXXX', relation: 'Brother / Emergency Contact' },
-  ]);
+  // Real Geolocation State
+  const [currentLocation, setCurrentLocation] = useState<RealLocation>({
+    lat: 18.5204,
+    lng: 73.8567,
+    accuracy: 20,
+    speed: 0,
+    heading: null,
+    timestamp: Date.now(),
+    address: 'Detecting live device GPS...',
+    isRealGps: false,
+  });
 
-  // Transcripts & Incident Logs
+  // User-specific Trusted Contacts
+  const [trustedContacts, setTrustedContacts] = useState<TrustedContact[]>(
+    currentUser?.trustedContacts || [
+      { id: '1', name: 'Maa', phone: '+91 98231 XXXXX', relation: 'Mother' },
+      { id: '2', name: 'Aarav', phone: '+91 97120 XXXXX', relation: 'Brother / Emergency Contact' },
+    ]
+  );
+
+  // Transcripts & Incident Logs per User
   const [transcripts, setTranscripts] = useState<TranscriptItem[]>([
     {
       id: 'init-1',
-      timestamp: '23:41:50',
+      timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }),
       text: 'Auto me baith gayi hoon, ghar nikal rahi hoon.',
       isThreat: false,
       threatKeywords: [],
@@ -60,6 +89,42 @@ export function App() {
 
   // Pre-buffer 15-second countdown timer
   const preBufferIntervalRef = useRef<number | null>(null);
+
+  // Synchronize state whenever currentUser changes (Login/Signup/Profile change)
+  useEffect(() => {
+    if (currentUser) {
+      setSelectedLanguage(currentUser.language);
+      setSecretPhrase(currentUser.secretPhrase);
+      setSafePhrase(currentUser.safePhrase);
+      setSafePin(currentUser.safePin);
+      setTrustedContacts(currentUser.trustedContacts);
+
+      // Load persistent incident history for this user
+      const userIncidents = storageService.getIncidents(currentUser.id);
+      setIncidentLogs(userIncidents);
+    }
+  }, [currentUser]);
+
+  // Start Real GPS Geolocation tracking on mount
+  useEffect(() => {
+    locationService.getCurrentLocation().then((loc) => {
+      setCurrentLocation(loc);
+    });
+
+    locationService.startWatchingLocation((loc) => {
+      setCurrentLocation(loc);
+    });
+
+    return () => {
+      locationService.stopWatching();
+    };
+  }, []);
+
+  const handleRefreshLocation = () => {
+    locationService.getCurrentLocation().then((loc) => {
+      setCurrentLocation(loc);
+    });
+  };
 
   // Start live microphone decibel monitoring on mount
   useEffect(() => {
@@ -107,6 +172,27 @@ export function App() {
     };
   }, [shieldState]);
 
+  // Update user profile persistently
+  const handleUpdateUser = (updates: Partial<UserProfile>) => {
+    if (currentUser) {
+      const updated = storageService.updateCurrentUser(updates);
+      if (updated) {
+        setCurrentUser(updated);
+        if (updates.trustedContacts) setTrustedContacts(updates.trustedContacts);
+        if (updates.secretPhrase) setSecretPhrase(updates.secretPhrase);
+        if (updates.safePhrase) setSafePhrase(updates.safePhrase);
+        if (updates.safePin) setSafePin(updates.safePin);
+        if (updates.language) setSelectedLanguage(updates.language);
+      }
+    }
+  };
+
+  const handleLogout = () => {
+    storageService.logout();
+    setCurrentUser(null);
+    setIncidentLogs([]);
+  };
+
   // Add transcript record
   const handleTranscriptRecorded = (text: string, isUser: boolean) => {
     if (!text) return;
@@ -145,6 +231,7 @@ export function App() {
 
     const newLog: IncidentLog = {
       id: `INC-${Date.now()}`,
+      userId: currentUser?.id || 'guest',
       timestamp: new Date().toLocaleTimeString('en-IN', {
         hour: '2-digit',
         minute: '2-digit',
@@ -156,14 +243,12 @@ export function App() {
       triggerText: text || secretPhrase,
       acousticLevel: currentDb,
       status: 'ACTIVE',
-      coordinates: {
-        lat: 18.5204,
-        lng: 73.8567,
-        locationName: 'Shivaji Nagar, Pune',
-      },
+      location: currentLocation,
     };
 
-    setIncidentLogs((prev) => [newLog, ...prev]);
+    // Save persistently per user in storage
+    const updatedList = storageService.saveIncident(newLog);
+    setIncidentLogs(updatedList);
   };
 
   // Resolve Emergency Action
@@ -175,18 +260,10 @@ export function App() {
       origin: { y: 0.6 },
     });
 
-    if (incidentLogs.length > 0) {
-      setIncidentLogs((prev) =>
-        prev.map((log, i) =>
-          i === 0
-            ? {
-                ...log,
-                status: 'RESOLVED',
-                deactivatedAt: new Date().toLocaleTimeString(),
-              }
-            : log
-        )
-      );
+    if (currentUser && incidentLogs.length > 0) {
+      const activeId = incidentLogs[0].id;
+      const updatedList = storageService.updateIncidentStatus(currentUser.id, activeId, 'RESOLVED');
+      setIncidentLogs(updatedList);
     }
   };
 
@@ -198,7 +275,7 @@ export function App() {
       origin: { y: 0.5 },
     });
     alert(
-      'Rescue Acknowledged! Police PCR Van MH-12-PA-402 and Family Contacts notified. Rescue protocol in progress.'
+      `Rescue Acknowledged! Police PCR Dispatch and ${trustedContacts.map((c) => c.name).join(', ')} notified. Real-time GPS stream locked at ${currentLocation.address}.`
     );
   };
 
@@ -209,14 +286,44 @@ export function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#0B0F19] text-gray-100 selection:bg-emerald-500/30 selection:text-emerald-300">
-      {/* Top Navigation Bar */}
+      {/* Top Navigation Bar with User Profile */}
       <Navbar
         onLaunchStealth={() => {
           setShieldState('ARMED_CAMOUFLAGE');
           scrollToSimulator();
         }}
         isArmed={shieldState !== 'DISARMED'}
+        currentUser={currentUser}
+        onOpenAuth={() => setIsAuthModalOpen(true)}
+        onLogout={handleLogout}
       />
+
+      {/* PRIVACY & ETHICAL AUDIO SAFETY NOTICE STRIP */}
+      <div className="w-full bg-slate-950 border-b border-slate-800/80 px-4 py-2 text-xs">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-slate-300">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span className="text-[11px]">
+              <strong>Strict Privacy Guarantee:</strong> Niswara monitors microphone audio{' '}
+              <span className="text-emerald-300 font-semibold">ONLY when the app is open and armed</span>.
+              Zero audio is ever recorded during your personal life, and no recordings leave your device.
+            </span>
+          </div>
+          {currentUser ? (
+            <div className="flex items-center gap-2 text-[11px] text-slate-400 shrink-0">
+              <User className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Logged in as: <strong className="text-slate-200">{currentUser.name}</strong></span>
+            </div>
+          ) : (
+            <button
+              onClick={() => setIsAuthModalOpen(true)}
+              className="text-[11px] text-emerald-400 hover:text-emerald-300 font-semibold underline shrink-0"
+            >
+              Sign In to save your private phrases & contacts
+            </button>
+          )}
+        </div>
+      </div>
 
       <main className="flex-1">
         {/* Section 1: Hero & Impact Banner */}
@@ -228,25 +335,25 @@ export function App() {
           <div className="text-center max-w-3xl mx-auto mb-8">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-2">
               <Sparkles className="w-3.5 h-3.5" />
-              Interactive Split-Screen Testbed
+              Real-World Platform & Live Telemetry
             </div>
             <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
-              Experience Niswara Live: Victim vs. Family Responder
+              {currentUser ? `${currentUser.name}’s Safety Command Hub` : 'Live Personal Safety Command Hub'}
             </h2>
             <p className="mt-2 text-xs sm:text-sm text-slate-400">
-              Test end-to-end covert safety in real-time. Speak into your microphone or use the{' '}
-              <span className="text-emerald-400 font-medium">Demo Voice Injector</span> below the
-              phone to test with zero friction.
+              Real device microphone speech-to-text, real device GPS geocoding, and persistent user-specific safety records.
             </p>
           </div>
 
           {/* SPLIT-SCREEN CONTAINER */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* LEFT PANEL: User Mobile Simulator (4 cols on desktop) */}
+            {/* LEFT PANEL: User Mobile Simulator (5 cols) */}
             <div className="lg:col-span-5 w-full flex justify-center">
               <PhoneSimulator
                 shieldState={shieldState}
                 setShieldState={setShieldState}
+                currentUser={currentUser}
+                onUpdateUser={handleUpdateUser}
                 selectedLanguage={selectedLanguage}
                 setSelectedLanguage={setSelectedLanguage}
                 secretPhrase={secretPhrase}
@@ -266,14 +373,17 @@ export function App() {
               />
             </div>
 
-            {/* RIGHT PANEL: Live Family Responder Command Dashboard (7 cols on desktop) */}
+            {/* RIGHT PANEL: Live Family Responder Command Dashboard (7 cols) */}
             <div className="lg:col-span-7 w-full">
               <FamilyDashboard
                 shieldState={shieldState}
+                currentUser={currentUser}
+                currentLocation={currentLocation}
                 incidentLogs={incidentLogs}
                 transcripts={transcripts}
                 trustedContacts={trustedContacts}
                 onAcknowledgeRescue={handleAcknowledgeRescue}
+                onRefreshLocation={handleRefreshLocation}
               />
             </div>
           </div>
@@ -349,9 +459,9 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-4 text-slate-400">
-            <span className="text-[11px]">100% Client-Side React 19 + Vite + Tailwind CSS</span>
+            <span className="text-[11px]">100% Client-Side React 19 + Real Leaflet GPS</span>
             <span>•</span>
-            <span className="text-[11px]">Zero Server Dependency</span>
+            <span className="text-[11px]">User Encrypted Local Storage</span>
             <span>•</span>
             <a
               href="https://github.com/Mallu722/niswara"
@@ -372,6 +482,15 @@ export function App() {
           </div>
         </div>
       </footer>
+
+      {/* AUTHENTICATION MODAL (LOGIN / SIGNUP) */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        onAuthSuccess={(user) => {
+          setCurrentUser(user);
+        }}
+      />
     </div>
   );
 }

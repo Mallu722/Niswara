@@ -14,8 +14,11 @@ import {
   AlertTriangle,
   Radio,
   Zap,
+  Plus,
+  Trash2,
+  ShieldCheck,
 } from 'lucide-react';
-import type { LanguageCode, ShieldState, TriggerSource, TrustedContact } from '../types';
+import type { LanguageCode, ShieldState, TriggerSource, TrustedContact, UserProfile } from '../types';
 import { SUPPORTED_LANGUAGES, speechEngine } from '../utils/speechEngine';
 import { evaluateSecretPhraseMatch } from '../utils/phoneticMatcher';
 import { audioEngine } from '../utils/audioEngine';
@@ -23,6 +26,8 @@ import { audioEngine } from '../utils/audioEngine';
 interface PhoneSimulatorProps {
   shieldState: ShieldState;
   setShieldState: (state: ShieldState) => void;
+  currentUser: UserProfile | null;
+  onUpdateUser: (updates: Partial<UserProfile>) => void;
   selectedLanguage: LanguageCode;
   setSelectedLanguage: (lang: LanguageCode) => void;
   secretPhrase: string;
@@ -44,6 +49,8 @@ interface PhoneSimulatorProps {
 export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
   shieldState,
   setShieldState,
+  currentUser,
+  onUpdateUser,
   selectedLanguage,
   setSelectedLanguage,
   secretPhrase,
@@ -61,7 +68,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
   resolveEmergency,
   onTranscriptRecorded,
 }) => {
-  const [activeTab, setActiveTab] = useState<'SETUP' | 'CAMOUFLAGE'>('SETUP');
+  const [activeTab, setActiveTab] = useState<'SETUP' | 'CAMOUFLAGE'>('CAMOUFLAGE');
   const [isRecordingPhrase, setIsRecordingPhrase] = useState(false);
   const [liveHeardText, setLiveHeardText] = useState('');
   const [lastMatchScore, setLastMatchScore] = useState<number | null>(null);
@@ -72,6 +79,12 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
   const [currentTime, setCurrentTime] = useState('');
   const [currentDate, setCurrentDate] = useState('');
   const [micStatus, setMicStatus] = useState<'STANDBY' | 'LISTENING' | 'ERROR'>('STANDBY');
+
+  // Contact add drawer state
+  const [showAddContact, setShowAddContact] = useState(false);
+  const [newContactName, setNewContactName] = useState('');
+  const [newContactPhone, setNewContactPhone] = useState('');
+  const [newContactRelation, setNewContactRelation] = useState('Family');
 
   const preBufferTimerRef = useRef<number | null>(null);
 
@@ -98,7 +111,8 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
     }
   }, [shieldState]);
 
-  // Handle continuous real microphone listening when armed or recording phrase
+  // Privacy Rule: The mic ONLY listens when Armed or during active phrase recording.
+  // When Disarmed or app tab hidden, speech recognition is completely halted!
   useEffect(() => {
     if (shieldState === 'ARMED_CAMOUFLAGE' || shieldState === 'PRE_BUFFER') {
       speechEngine.setLanguage(selectedLanguage);
@@ -129,6 +143,9 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
         speechEngine.stop();
         setMicStatus('STANDBY');
       };
+    } else {
+      speechEngine.stop();
+      setMicStatus('STANDBY');
     }
   }, [shieldState, selectedLanguage, secretPhrase, onTranscriptRecorded, triggerEmergency, setShieldState]);
 
@@ -158,6 +175,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
       speechEngine.start((text) => {
         if (text) {
           setSecretPhrase(text);
+          onUpdateUser({ secretPhrase: text });
           setIsRecordingPhrase(false);
           speechEngine.stop();
         }
@@ -165,8 +183,38 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
     }
   };
 
+  // Add trusted contact handler (persistent)
+  const handleAddContact = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newContactName.trim() || !newContactPhone.trim()) return;
+
+    const newContact: TrustedContact = {
+      id: `cnt_${Date.now()}`,
+      name: newContactName.trim(),
+      phone: newContactPhone.trim(),
+      relation: newContactRelation,
+    };
+
+    const updated = [...trustedContacts, newContact];
+    onUpdateUser({ trustedContacts: updated });
+    setNewContactName('');
+    setNewContactPhone('');
+    setShowAddContact(false);
+  };
+
+  const handleDeleteContact = (id: string) => {
+    const updated = trustedContacts.filter((c) => c.id !== id);
+    onUpdateUser({ trustedContacts: updated });
+  };
+
   // Verbal voice confirmation on saving setup
   const handleSaveAndArm = async () => {
+    onUpdateUser({
+      secretPhrase,
+      safePhrase,
+      safePin,
+      language: selectedLanguage,
+    });
     setShieldState('ARMED_CAMOUFLAGE');
     setActiveTab('CAMOUFLAGE');
 
@@ -208,15 +256,12 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
   // Judge Demo Injections
   const handleDemoTest = (type: 1 | 2 | 3 | 4) => {
     if (type === 1) {
-      // Safe Chatter
       const sample = 'Meri table par chabi nahi mil rahi';
       setLiveHeardText(sample);
       onTranscriptRecorded(sample, false);
       const match = evaluateSecretPhraseMatch(sample, secretPhrase);
       setLastMatchScore(match.score);
-      // Stays Safe
     } else if (type === 2) {
-      // Borderline Match (Amber Pre-Buffer)
       const sample = 'Papa chabi table pe hai';
       setLiveHeardText(sample);
       onTranscriptRecorded(sample, true);
@@ -224,15 +269,13 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
       setLastMatchScore(match.score);
       setShieldState('PRE_BUFFER');
     } else if (type === 3) {
-      // Covert Emergency Phrase
-      const sample = 'Haan papa, laal wali chabi table pe rakhi hai';
+      const sample = secretPhrase || 'Haan papa, laal wali chabi table pe rakhi hai';
       setLiveHeardText(sample);
       onTranscriptRecorded(sample, true);
       const match = evaluateSecretPhraseMatch(sample, secretPhrase);
       setLastMatchScore(match.score);
       triggerEmergency('VOICE_PHRASE', sample, match.score);
     } else if (type === 4) {
-      // Acoustic Spike (>88 dB scream or impact)
       onTranscriptRecorded('⚡ [ACOUSTIC CRASH SPIKE: 88.4 dB DETECTED]', true);
       triggerEmergency('ACOUSTIC_SPIKE', 'Acoustic scream / impact spike (>88 dB)', 0.99);
     }
@@ -244,9 +287,11 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
       <div className="w-full flex items-center justify-between px-3 py-2 bg-slate-900/90 border-b border-slate-800 rounded-t-2xl mb-4 text-xs">
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-          <span className="font-semibold text-slate-200">User Mobile Simulator</span>
+          <span className="font-semibold text-slate-200">
+            {currentUser ? `${currentUser.name}’s Device` : 'User Mobile Simulator'}
+          </span>
           <span className="text-slate-400 text-[10px] bg-slate-800 px-1.5 py-0.5 rounded">
-            Client-Side Edge
+            Edge Guard
           </span>
         </div>
         <div className="flex gap-1.5">
@@ -258,7 +303,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Voice Config
+            Settings
           </button>
           <button
             onClick={() => setActiveTab('CAMOUFLAGE')}
@@ -287,7 +332,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                 : shieldState === 'PRE_BUFFER'
                 ? 'bg-amber-400 shadow-[0_0_6px_#F59E0B]'
                 : shieldState === 'EMERGENCY_TRIGGERED'
-                ? 'bg-emerald-950/20' // Victim screen stays pitch black! Attacker must suspect zero
+                ? 'bg-emerald-950/20'
                 : 'bg-slate-700'
             }`}
             title="Stealth Guard Sensor"
@@ -311,13 +356,15 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
         <div className="flex-1 w-full flex flex-col overflow-y-auto px-4 py-2 z-10 scrollbar-none">
           {activeTab === 'SETUP' ? (
             /* WIZARD SETUP VIEW */
-            <div className="flex flex-col gap-3.5 pt-2 text-xs">
+            <div className="flex flex-col gap-3 pt-1 text-xs">
               <div className="text-center pb-1">
                 <div className="inline-flex p-2 rounded-xl bg-emerald-500/10 text-emerald-400 mb-1 border border-emerald-500/20">
                   <Shield className="w-5 h-5" />
                 </div>
-                <h3 className="text-sm font-bold text-slate-100">Niswara Voice Setup</h3>
-                <p className="text-[11px] text-slate-400">Configure your covert emergency sentence</p>
+                <h3 className="text-sm font-bold text-slate-100">
+                  {currentUser?.name || 'Personal'} Safety Settings
+                </h3>
+                <p className="text-[11px] text-slate-400">Customized phrases saved to your profile</p>
               </div>
 
               {/* Language Selection */}
@@ -330,10 +377,15 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                   onChange={(e) => {
                     const lang = e.target.value as LanguageCode;
                     setSelectedLanguage(lang);
+                    onUpdateUser({ language: lang });
                     const opt = SUPPORTED_LANGUAGES.find((l) => l.code === lang);
                     if (opt) {
                       setSecretPhrase(opt.defaultPhrase);
                       setSafePhrase(opt.deactivationPhrase);
+                      onUpdateUser({
+                        secretPhrase: opt.defaultPhrase,
+                        safePhrase: opt.deactivationPhrase,
+                      });
                     }
                   }}
                   className="w-full bg-slate-900/90 text-slate-200 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-emerald-500"
@@ -368,13 +420,13 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                 <textarea
                   rows={2}
                   value={secretPhrase}
-                  onChange={(e) => setSecretPhrase(e.target.value)}
+                  onChange={(e) => {
+                    setSecretPhrase(e.target.value);
+                    onUpdateUser({ secretPhrase: e.target.value });
+                  }}
                   placeholder="e.g. Papa, laal wali chabi table pe rakhi hai"
                   className="w-full bg-slate-900/90 text-slate-100 border border-slate-700/80 rounded-lg p-2 text-xs focus:outline-none focus:border-emerald-500 resize-none"
                 />
-                <span className="text-[10px] text-slate-500 italic block mt-0.5">
-                  Natural sentence spoken normally during danger.
-                </span>
               </div>
 
               {/* Safe-Word & PIN */}
@@ -386,7 +438,10 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                   <input
                     type="text"
                     value={safePhrase}
-                    onChange={(e) => setSafePhrase(e.target.value)}
+                    onChange={(e) => {
+                      setSafePhrase(e.target.value);
+                      onUpdateUser({ safePhrase: e.target.value });
+                    }}
                     className="w-full bg-slate-900/90 text-slate-200 border border-slate-700/80 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-emerald-500"
                   />
                 </div>
@@ -398,29 +453,100 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                     type="password"
                     maxLength={4}
                     value={safePin}
-                    onChange={(e) => setSafePin(e.target.value)}
+                    onChange={(e) => {
+                      setSafePin(e.target.value);
+                      onUpdateUser({ safePin: e.target.value });
+                    }}
                     className="w-full text-center tracking-widest bg-slate-900/90 text-slate-200 border border-slate-700/80 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
 
-              {/* Trusted Contacts Preview */}
+              {/* Trusted Contacts Manager */}
               <div>
-                <label className="text-[10px] uppercase font-semibold tracking-wider text-slate-400 block mb-1">
-                  Family Responders (SMS & Voice Push)
-                </label>
-                <div className="space-y-1">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[10px] uppercase font-semibold tracking-wider text-slate-400">
+                    Trusted Responders ({trustedContacts.length})
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddContact(!showAddContact)}
+                    className="text-[10px] text-emerald-400 hover:text-emerald-300 flex items-center gap-0.5"
+                  >
+                    <Plus className="w-3 h-3" />
+                    Add
+                  </button>
+                </div>
+
+                {showAddContact && (
+                  <form onSubmit={handleAddContact} className="p-2 bg-slate-950 border border-slate-800 rounded-lg mb-2 space-y-1.5">
+                    <input
+                      type="text"
+                      placeholder="Contact Name (e.g. Papa)"
+                      value={newContactName}
+                      onChange={(e) => setNewContactName(e.target.value)}
+                      className="w-full bg-slate-900 text-slate-100 text-[11px] p-1.5 rounded border border-slate-700 focus:outline-none"
+                    />
+                    <div className="grid grid-cols-2 gap-1">
+                      <input
+                        type="tel"
+                        placeholder="Phone (+91 98XXX XXXXX)"
+                        value={newContactPhone}
+                        onChange={(e) => setNewContactPhone(e.target.value)}
+                        className="w-full bg-slate-900 text-slate-100 text-[11px] p-1.5 rounded border border-slate-700 focus:outline-none"
+                      />
+                      <select
+                        value={newContactRelation}
+                        onChange={(e) => setNewContactRelation(e.target.value)}
+                        className="w-full bg-slate-900 text-slate-100 text-[11px] p-1.5 rounded border border-slate-700 focus:outline-none"
+                      >
+                        <option value="Family">Family</option>
+                        <option value="Friend">Friend</option>
+                        <option value="Colleague">Colleague</option>
+                        <option value="Emergency">Emergency</option>
+                      </select>
+                    </div>
+                    <div className="flex gap-1 pt-1">
+                      <button
+                        type="submit"
+                        className="flex-1 bg-emerald-600 text-white text-[10px] font-semibold py-1 rounded"
+                      >
+                        Save Contact
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddContact(false)}
+                        className="px-2 bg-slate-800 text-slate-400 text-[10px] rounded"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="space-y-1 max-h-24 overflow-y-auto">
                   {trustedContacts.map((c) => (
                     <div
                       key={c.id}
                       className="flex items-center justify-between px-2 py-1 bg-slate-900/60 border border-slate-800 rounded text-[11px]"
                     >
-                      <div className="flex items-center gap-1.5">
-                        <UserCheck className="w-3 h-3 text-emerald-400" />
-                        <span className="text-slate-200 font-medium">{c.name}</span>
+                      <div className="flex items-center gap-1.5 truncate">
+                        <UserCheck className="w-3 h-3 text-emerald-400 shrink-0" />
+                        <span className="text-slate-200 font-medium truncate">{c.name}</span>
                         <span className="text-slate-500 text-[10px]">({c.relation})</span>
                       </div>
-                      <span className="text-slate-400 text-[10px]">{c.phone}</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-slate-400 text-[10px] font-mono">{c.phone}</span>
+                        {trustedContacts.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteContact(c.id)}
+                            className="text-slate-500 hover:text-red-400"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -432,7 +558,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                 className="w-full mt-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 rounded-xl shadow-lg shadow-emerald-900/40 flex items-center justify-center gap-2 transition"
               >
                 <Sparkles className="w-4 h-4" />
-                Activate Stealth Shield
+                Save & Arm Stealth Shield
               </button>
             </div>
           ) : (
@@ -450,7 +576,6 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
               {/* Center Area: True Zero-Light Camouflage */}
               <div className="flex flex-col items-center justify-center my-auto text-center px-2">
                 {shieldState === 'PRE_BUFFER' ? (
-                  /* 15-second Amber Pre-buffer Indicator (Silent False-Alarm Guard) */
                   <div className="p-3 rounded-2xl bg-amber-950/30 border border-amber-600/40 text-amber-300 animate-pulse w-full max-w-[260px]">
                     <div className="flex items-center justify-center gap-1.5 text-xs font-semibold mb-1">
                       <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
@@ -464,7 +589,6 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                     </div>
                   </div>
                 ) : shieldState === 'EMERGENCY_TRIGGERED' ? (
-                  /* During Emergency: Pitch black, Zero screen flash to keep attacker unaware */
                   <div className="flex flex-col items-center opacity-40">
                     <div className="w-12 h-1 bg-slate-900 rounded-full my-6"></div>
                     <span className="text-[10px] text-slate-700 tracking-widest uppercase">
@@ -472,10 +596,14 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                     </span>
                   </div>
                 ) : (
-                  /* Armed Safe State */
                   <div className="flex flex-col items-center text-slate-600">
-                    <Shield className="w-6 h-6 text-slate-700 mb-1" />
-                    <span className="text-[11px] text-slate-600">Shield Armed in Pocket</span>
+                    <ShieldCheck className="w-6 h-6 text-slate-700 mb-1" />
+                    <span className="text-[11px] text-slate-500 font-medium">
+                      {currentUser?.name || 'User'}’s Shield Armed in Pocket
+                    </span>
+                    <span className="text-[9px] text-slate-700 mt-0.5">
+                      Mic active ONLY while open & armed
+                    </span>
                   </div>
                 )}
               </div>
@@ -560,7 +688,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
             )}
           </div>
           <p className="text-slate-300 truncate italic">
-            "{liveHeardText || 'Listening for secret phrase...'}"
+            "{liveHeardText || 'Listening for your covert phrase...'}"
           </p>
         </div>
       </div>
@@ -599,7 +727,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
             className="p-1.5 text-left bg-slate-800/80 hover:bg-slate-800 border border-red-900/50 hover:border-red-600 rounded-lg text-slate-300 transition flex flex-col"
           >
             <span className="font-semibold text-red-400 text-[10px]">3. Covert Phrase Trigger</span>
-            <span className="text-[9px] text-slate-400 truncate">"Haan papa, laal wali chabi..."</span>
+            <span className="text-[9px] text-slate-400 truncate">"{secretPhrase.substring(0, 24)}..."</span>
           </button>
 
           <button
@@ -636,7 +764,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                 </label>
                 <input
                   type="text"
-                  placeholder="Sab theek hai, main ghar pahunch gayi"
+                  placeholder={safePhrase || 'Sab theek hai, main ghar pahunch gayi'}
                   value={enteredSafeWord}
                   onChange={(e) => setEnteredSafeWord(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
@@ -648,7 +776,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                 <input
                   type="password"
                   maxLength={4}
-                  placeholder="1234"
+                  placeholder={safePin || '1234'}
                   value={enteredPin}
                   onChange={(e) => setEnteredPin(e.target.value)}
                   className="w-full tracking-widest text-center bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"

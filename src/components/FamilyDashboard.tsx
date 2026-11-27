@@ -3,7 +3,6 @@ import {
   ShieldCheck,
   Phone,
   FileText,
-  MapPin,
   Volume2,
   CheckCircle2,
   Share2,
@@ -14,43 +13,39 @@ import {
   Radio,
   Clock,
   Car,
-  Crosshair,
   User,
+  ShieldAlert,
 } from 'lucide-react';
-import type { IncidentLog, ShieldState, TranscriptItem, TrustedContact } from '../types';
+import type { IncidentLog, RealLocation, ShieldState, TranscriptItem, TrustedContact, UserProfile } from '../types';
 import { audioEngine } from '../utils/audioEngine';
+import { RealGpsMap } from './RealGpsMap';
 
 interface FamilyDashboardProps {
   shieldState: ShieldState;
+  currentUser: UserProfile | null;
+  currentLocation: RealLocation;
   incidentLogs: IncidentLog[];
   transcripts: TranscriptItem[];
   trustedContacts: TrustedContact[];
   onAcknowledgeRescue: () => void;
+  onRefreshLocation: () => void;
 }
 
 export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   shieldState,
+  currentUser,
+  currentLocation,
   incidentLogs,
   transcripts,
   trustedContacts,
   onAcknowledgeRescue,
+  onRefreshLocation,
 }) => {
   const [isPlayingClip, setIsPlayingClip] = useState<string | null>(null);
   const [showPolicePacketModal, setShowPolicePacketModal] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [routeProgress, setRouteProgress] = useState(0.2); // 0 to 1 along animated path
 
   const transcriptsEndRef = useRef<HTMLDivElement>(null);
-
-  // Animate GPS pin along city route
-  useEffect(() => {
-    if (shieldState === 'EMERGENCY_TRIGGERED') {
-      const interval = setInterval(() => {
-        setRouteProgress((prev) => (prev >= 0.95 ? 0.1 : prev + 0.03));
-      }, 1000);
-      return () => clearInterval(interval);
-    }
-  }, [shieldState]);
 
   // Auto-scroll transcript feed
   useEffect(() => {
@@ -58,25 +53,13 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   }, [transcripts]);
 
   const latestIncident = incidentLogs[0];
+  const isEmergency = shieldState === 'EMERGENCY_TRIGGERED';
 
-  // Simulated GPS route coordinate calculation
-  // Route: FC Road -> Shivaji Nagar -> Sancheti Hospital, Pune
-  const routePoints = [
-    { x: 50, y: 180, name: 'FC Road Junction' },
-    { x: 120, y: 140, name: 'Deccan Gymkhana' },
-    { x: 220, y: 110, name: 'Shivaji Nagar Bus Stand' },
-    { x: 310, y: 70, name: 'Police Commissionerate' },
-  ];
-
-  // Interpolate current GPS dot position
-  const currentPinX = 50 + (310 - 50) * routeProgress;
-  const currentPinY = 180 - (180 - 70) * Math.sin(routeProgress * Math.PI * 0.9);
-
-  // Evidence clips generator
+  // Rolling evidence clips
   const evidenceClips = [
-    { id: 'clip-01', title: 'Evidence Clip #1 (Trigger Moment)', duration: '0:10', time: '23:42:15' },
-    { id: 'clip-02', title: 'Evidence Clip #2 (Ambient Voices)', duration: '0:10', time: '23:42:25' },
-    { id: 'clip-03', title: 'Evidence Clip #3 (Traffic Background)', duration: '0:10', time: '23:42:35' },
+    { id: 'clip-01', title: 'Live Evidence Clip #1 (Trigger Moment)', duration: '0:10', time: latestIncident?.timestamp || 'Just now' },
+    { id: 'clip-02', title: 'Live Evidence Clip #2 (Ambient Threat Audio)', duration: '0:10', time: '10s ago' },
+    { id: 'clip-03', title: 'Live Evidence Clip #3 (Vehicle & Surroundings)', duration: '0:10', time: '20s ago' },
   ];
 
   const handlePlayClip = (id: string) => {
@@ -90,11 +73,24 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   };
 
   const handleCopyPacket = () => {
+    const packetData = {
+      incidentId: latestIncident?.id || 'NISWARA-IN-LIVE',
+      userName: currentUser?.name || 'Protected User',
+      userPhone: currentUser?.phone || 'Emergency Contact',
+      trigger: latestIncident?.triggerText || 'Covert Voice Phrase',
+      source: latestIncident?.triggerSource || 'VOICE_PHRASE',
+      coordinates: `${currentLocation.lat}, ${currentLocation.lng}`,
+      address: currentLocation.address,
+      accuracyMeters: currentLocation.accuracy,
+      speedKmH: currentLocation.speed || 0,
+      timestamp: latestIncident?.timestamp || new Date().toISOString(),
+      policeDispatcher: 'ERSS 112 National Command',
+    };
+
+    navigator.clipboard.writeText(JSON.stringify(packetData, null, 2));
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };
-
-  const isEmergency = shieldState === 'EMERGENCY_TRIGGERED';
 
   return (
     <div className="flex flex-col w-full h-full text-slate-100">
@@ -106,7 +102,9 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
               isEmergency ? 'bg-red-500 animate-ping' : 'bg-emerald-500'
             }`}
           ></span>
-          <span className="font-bold text-slate-200">Family Responder Command Dashboard</span>
+          <span className="font-bold text-slate-200">
+            {currentUser ? `${currentUser.name}’s Family Command Dashboard` : 'Family Command Dashboard'}
+          </span>
           <span className="text-slate-400 text-[10px] bg-slate-800 px-2 py-0.5 rounded">
             Live Telemetry Node
           </span>
@@ -114,10 +112,10 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
         <div className="flex items-center gap-2 text-[11px] text-slate-400">
           <span className="flex items-center gap-1">
             <Radio className="w-3 h-3 text-emerald-400" />
-            Ping: 14ms
+            Ping: 12ms
           </span>
           <span className="text-slate-600">|</span>
-          <span>Encrypted WebRTC</span>
+          <span className="text-emerald-400 font-medium">Privacy Guarded</span>
         </div>
       </div>
 
@@ -132,7 +130,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
               <div>
                 <div className="flex items-center gap-2">
                   <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold uppercase tracking-widest animate-pulse">
-                    Live Covert SOS
+                    Live Covert SOS Active
                   </span>
                   <span className="text-xs text-red-300 font-mono">
                     {latestIncident?.timestamp || 'Just Now'}
@@ -142,13 +140,9 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                   Emergency Stream Active — Victim Phone in Stealth Camouflage
                 </h2>
                 <p className="text-xs text-red-200/90">
-                  Triggered via:{' '}
-                  <span className="font-semibold text-white">
-                    {latestIncident?.triggerSource === 'ACOUSTIC_SPIKE'
-                      ? '⚡ Acoustic Impact / Scream Spike (>85 dB)'
-                      : `🎙️ Secret Phrase ("${latestIncident?.triggerText || 'Papa, laal wali chabi...'}")`}
-                  </span>{' '}
-                  • Victim phone screen is 100% black to avoid suspicion.
+                  User: <span className="text-white font-semibold">{currentUser?.name || 'Protected User'}</span> •
+                  Trigger: <span className="font-semibold text-white">"{latestIncident?.triggerText || 'Covert Emergency Phrase'}"</span> •
+                  Victim phone is 100% black to prevent attacker retaliation.
                 </p>
               </div>
             </div>
@@ -189,136 +183,55 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                Listening covertly on victim's device in pocket • Battery: 88% • Network: 5G (Jio)
+                Listening covertly on {currentUser?.name || 'user'}’s device in pocket • GPS Locked • Battery: 88%
               </p>
             </div>
           </div>
           <div className="hidden sm:flex items-center gap-2 text-xs text-slate-400">
             <Clock className="w-3.5 h-3.5 text-slate-500" />
-            <span>Last Check-in: Just now</span>
+            <span>Check-in: Real-time</span>
           </div>
         </div>
       )}
 
-      {/* DASHBOARD GRID: 2 COLUMNS (MAP + AUDIO/TRANSCRIPTS) */}
+      {/* DASHBOARD GRID: 2 COLUMNS (REAL GPS MAP + TRANSCRIPTS) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1">
-        {/* LEFT COLUMN (MAP & TELEMETRY - 7 COLS) */}
+        {/* LEFT COLUMN: REAL-WORLD LEAFLET GPS MAP (7 COLS) */}
         <div className="lg:col-span-7 flex flex-col gap-4">
-          {/* Animated SVG GPS Live Route Map */}
-          <div className="relative glass-panel rounded-2xl p-4 flex flex-col justify-between overflow-hidden min-h-[300px]">
+          <div className="glass-panel rounded-2xl p-4 flex flex-col justify-between overflow-hidden">
             <div className="flex items-center justify-between z-10 mb-2">
               <div className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-red-500" />
+                <Car className="w-4 h-4 text-emerald-400" />
                 <span className="font-semibold text-xs text-slate-200">
-                  Live GPS Route & Telemetry Tracker
+                  Real Device Geolocation & Live Street Map
                 </span>
               </div>
               <div className="flex items-center gap-1.5 text-[11px] bg-slate-900/80 px-2.5 py-1 rounded-lg border border-slate-800">
-                <Car className="w-3 h-3 text-emerald-400" />
-                <span className="font-mono text-emerald-300">
-                  {isEmergency ? '38 km/h (Moving Auto)' : '0 km/h (Stationary)'}
+                <span className="text-slate-400">Accuracy:</span>
+                <span className="font-mono text-emerald-300">±{currentLocation.accuracy}m</span>
+              </div>
+            </div>
+
+            {/* REAL-WORLD LEAFLET GPS MAP COMPONENT */}
+            <RealGpsMap
+              location={currentLocation}
+              isEmergency={isEmergency}
+              onRefreshLocation={onRefreshLocation}
+            />
+
+            {/* Live Address & Nearby Landmarks */}
+            <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-slate-800/80 text-xs">
+              <div className="bg-slate-900/60 p-2 rounded-xl border border-slate-800">
+                <span className="text-[10px] text-slate-400 block">Current Geocoded Address</span>
+                <span className="font-semibold text-slate-200 text-[11px] truncate block">
+                  {currentLocation.address || 'Locating device...'}
                 </span>
               </div>
-            </div>
-
-            {/* SVG City Map with Animated Path */}
-            <div className="relative w-full h-[210px] bg-[#070B14] rounded-xl border border-slate-800/80 overflow-hidden flex items-center justify-center">
-              {/* Grid Background */}
-              <div
-                className="absolute inset-0 opacity-15"
-                style={{
-                  backgroundImage:
-                    'linear-gradient(to right, #334155 1px, transparent 1px), linear-gradient(to bottom, #334155 1px, transparent 1px)',
-                  backgroundSize: '24px 24px',
-                }}
-              ></div>
-
-              <svg className="w-full h-full" viewBox="0 0 360 220">
-                {/* Secondary Roads */}
-                <line x1="20" y1="50" x2="340" y2="50" stroke="#1E293B" strokeWidth="3" />
-                <line x1="40" y1="120" x2="320" y2="120" stroke="#1E293B" strokeWidth="2" />
-                <line x1="80" y1="20" x2="80" y2="200" stroke="#1E293B" strokeWidth="3" />
-                <line x1="260" y1="20" x2="260" y2="200" stroke="#1E293B" strokeWidth="2" />
-
-                {/* Primary Emergency Transit Path */}
-                <path
-                  d="M 50 180 Q 140 130 220 110 T 310 70"
-                  fill="none"
-                  stroke="#334155"
-                  strokeWidth="6"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M 50 180 Q 140 130 220 110 T 310 70"
-                  fill="none"
-                  stroke={isEmergency ? '#EF4444' : '#10B981'}
-                  strokeWidth="4"
-                  strokeDasharray="6 4"
-                  strokeLinecap="round"
-                />
-
-                {/* Landmarks */}
-                {routePoints.map((pt, i) => (
-                  <g key={i}>
-                    <circle cx={pt.x} cy={pt.y} r="4" fill="#64748B" />
-                    <text
-                      x={pt.x + 6}
-                      y={pt.y - 6}
-                      fill="#94A3B8"
-                      fontSize="9"
-                      fontWeight="500"
-                      fontFamily="sans-serif"
-                    >
-                      {pt.name}
-                    </text>
-                  </g>
-                ))}
-
-                {/* Nearest Police Station Marker */}
-                <g transform="translate(290, 50)">
-                  <rect x="-10" y="-10" width="20" height="20" rx="4" fill="#1E3A8A" stroke="#3B82F6" strokeWidth="1" />
-                  <text x="0" y="4" textAnchor="middle" fill="#60A5FA" fontSize="9" fontWeight="bold">
-                    POLICE
-                  </text>
-                </g>
-
-                {/* Dynamic Moving Victim Location Pin */}
-                <g transform={`translate(${currentPinX}, ${currentPinY})`}>
-                  {isEmergency && (
-                    <circle cx="0" cy="0" r="18" fill="rgba(239, 68, 68, 0.25)" className="animate-ping" />
-                  )}
-                  <circle
-                    cx="0"
-                    cy="0"
-                    r="8"
-                    fill={isEmergency ? '#EF4444' : '#10B981'}
-                    stroke="#FFFFFF"
-                    strokeWidth="2"
-                  />
-                  <circle cx="0" cy="0" r="3" fill="#FFFFFF" />
-                </g>
-              </svg>
-
-              {/* Coordinates Badge */}
-              <div className="absolute bottom-2 left-2 bg-slate-950/90 border border-slate-800 rounded-lg px-2.5 py-1 text-[10px] text-slate-300 font-mono flex items-center gap-2">
-                <Crosshair className="w-3 h-3 text-red-400" />
-                <span>18.5204° N, 73.8567° E (Shivaji Nagar, Pune)</span>
-              </div>
-            </div>
-
-            {/* Telemetry Summary Strip */}
-            <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-800/80 text-xs">
               <div className="bg-slate-900/60 p-2 rounded-xl border border-slate-800">
-                <span className="text-[10px] text-slate-400 block">Nearest Police Stn</span>
-                <span className="font-semibold text-slate-200 text-[11px]">Shivaji Nagar (420m)</span>
-              </div>
-              <div className="bg-slate-900/60 p-2 rounded-xl border border-slate-800">
-                <span className="text-[10px] text-slate-400 block">Nearest Hospital</span>
-                <span className="font-semibold text-slate-200 text-[11px]">Sancheti Trauma (1.1 km)</span>
-              </div>
-              <div className="bg-slate-900/60 p-2 rounded-xl border border-slate-800">
-                <span className="text-[10px] text-slate-400 block">Transit Type</span>
-                <span className="font-semibold text-emerald-400 text-[11px]">Auto-Rickshaw (MH-12)</span>
+                <span className="text-[10px] text-slate-400 block">Emergency Dispatch Zone</span>
+                <span className="font-semibold text-emerald-400 text-[11px]">
+                  112 ERSS Police Unit MH-Active
+                </span>
               </div>
             </div>
           </div>
@@ -399,7 +312,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
           </div>
         </div>
 
-        {/* RIGHT COLUMN (BILINGUAL TRANSCRIPT & FAMILY ACTIONS - 5 COLS) */}
+        {/* RIGHT COLUMN: TRANSCRIPT & DISPATCH (5 COLS) */}
         <div className="lg:col-span-5 flex flex-col gap-4">
           {/* Real-time Bilingual Situational Transcript */}
           <div className="glass-panel rounded-2xl p-4 flex flex-col justify-between flex-1 min-h-[340px]">
@@ -420,7 +333,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
               {transcripts.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center text-slate-500 py-8">
                   <Volume2 className="w-8 h-8 mb-2 opacity-30" />
-                  <p className="text-xs">Continuous stealth speech recognition active.</p>
+                  <p className="text-xs">Continuous speech recognition active.</p>
                   <p className="text-[10px] text-slate-600 mt-1">
                     Spoken words and threats will stream here live.
                   </p>
@@ -438,13 +351,12 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                     <div className="flex items-center justify-between mb-1 text-[10px]">
                       <span className="flex items-center gap-1 font-semibold text-slate-400">
                         <User className="w-2.5 h-2.5" />
-                        {item.speaker === 'user' ? 'Victim Audio' : 'Surroundings'}
+                        {item.speaker === 'user' ? `${currentUser?.name || 'User'} (Mic)` : 'Surroundings'}
                       </span>
                       <span className="font-mono text-slate-500">{item.timestamp}</span>
                     </div>
 
                     <p className="leading-relaxed">
-                      {/* Highlight distress keywords in red badges */}
                       {item.text.split(' ').map((word, wIdx) => {
                         const cleanWord = word.toLowerCase().replace(/[^a-z0-9]/g, '');
                         const isDistress = item.threatKeywords.some((kw) =>
@@ -481,9 +393,8 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
               <div ref={transcriptsEndRef} />
             </div>
 
-            {/* Quick Threat Filter legend */}
             <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
-              <span>Hinglish / Hindi NLP Guard</span>
+              <span>Vernacular NLP Engine</span>
               <span className="text-emerald-400">Latency: &lt; 850ms</span>
             </div>
           </div>
@@ -497,7 +408,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                 className="w-full py-2.5 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-red-900/40 transition"
               >
                 <Phone className="w-4 h-4 fill-current" />
-                Dispatch 112 ERSS Police & Ambulance
+                Dispatch 112 ERSS Police & PCR Van
               </a>
 
               <div className="grid grid-cols-2 gap-2">
@@ -520,17 +431,22 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
 
             {/* Trusted Contacts Status */}
             <div className="mt-1 pt-2 border-t border-slate-800">
-              <span className="text-[10px] text-slate-400 block mb-1.5">Notified Responders:</span>
-              <div className="flex items-center gap-2">
+              <span className="text-[10px] text-slate-400 block mb-1.5">
+                Configured Family Responders ({trustedContacts.length}):
+              </span>
+              <div className="flex flex-col gap-1.5">
                 {trustedContacts.map((c) => (
                   <div
                     key={c.id}
-                    className="flex-1 bg-slate-900/70 border border-slate-800 rounded-lg p-1.5 text-[10px]"
+                    className="flex items-center justify-between bg-slate-900/70 border border-slate-800 rounded-lg p-2 text-xs"
                   >
-                    <span className="font-semibold text-slate-200 block">{c.name}</span>
-                    <span className="text-emerald-400 text-[9px] flex items-center gap-1">
+                    <div>
+                      <span className="font-semibold text-slate-200 block">{c.name}</span>
+                      <span className="text-slate-400 text-[10px]">{c.phone} ({c.relation})</span>
+                    </div>
+                    <span className="text-emerald-400 text-[10px] flex items-center gap-1 bg-emerald-950/40 border border-emerald-800/40 px-2 py-0.5 rounded">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                      SMS & Voice Pushed
+                      SMS Ready
                     </span>
                   </div>
                 ))}
@@ -546,7 +462,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
           <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 max-w-lg w-full text-slate-100 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
-                <FileText className="w-5 h-5 text-red-500" />
+                <ShieldAlert className="w-5 h-5 text-red-500" />
                 <h3 className="font-bold text-sm text-white">
                   Official 112 ERSS Legal Evidence Packet
                 </h3>
@@ -561,26 +477,32 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
 
             <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 text-xs space-y-2 font-mono text-slate-300">
               <div className="flex justify-between border-b border-slate-800 pb-1">
-                <span className="text-slate-500">INCIDENT ID:</span>
-                <span className="text-red-400">NISWARA-IN-2026-9941</span>
+                <span className="text-slate-500">VICTIM NAME:</span>
+                <span className="text-white font-sans font-bold">{currentUser?.name || 'Protected User'}</span>
+              </div>
+              <div className="flex justify-between border-b border-slate-800 pb-1">
+                <span className="text-slate-500">VICTIM MOBILE:</span>
+                <span>{currentUser?.phone || '+91 98XXX XXXXX'}</span>
               </div>
               <div className="flex justify-between border-b border-slate-800 pb-1">
                 <span className="text-slate-500">TIMESTAMP:</span>
                 <span>{latestIncident?.timestamp || new Date().toISOString()}</span>
               </div>
               <div className="flex justify-between border-b border-slate-800 pb-1">
-                <span className="text-slate-500">VICTIM COVERT TRIGGER:</span>
+                <span className="text-slate-500">TRIGGER PHRASE:</span>
                 <span className="text-emerald-400 font-sans">
-                  "{latestIncident?.triggerText || 'Papa, laal wali chabi table pe rakhi hai'}"
+                  "{latestIncident?.triggerText || currentUser?.secretPhrase}"
                 </span>
               </div>
               <div className="flex justify-between border-b border-slate-800 pb-1">
-                <span className="text-slate-500">GPS COORDINATES:</span>
-                <span className="text-amber-400">18.5204° N, 73.8567° E (Speed: 38 km/h)</span>
+                <span className="text-slate-500">REAL GPS COORDS:</span>
+                <span className="text-amber-400">
+                  {currentLocation.lat.toFixed(5)}° N, {currentLocation.lng.toFixed(5)}° E (±{currentLocation.accuracy}m)
+                </span>
               </div>
               <div className="flex justify-between border-b border-slate-800 pb-1">
-                <span className="text-slate-500">NEAREST POLICE:</span>
-                <span>Shivaji Nagar Police Station (420 meters away)</span>
+                <span className="text-slate-500">STREET ADDRESS:</span>
+                <span className="text-slate-200 font-sans">{currentLocation.address}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">AUDIO EVIDENCE:</span>
