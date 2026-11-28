@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, Smartphone, Download, User, LogOut, Lock } from 'lucide-react';
+import { Shield, Smartphone, Download, User, LogOut, Lock, Sparkles, QrCode } from 'lucide-react';
 import type { UserProfile } from '../types';
 
 interface NavbarProps {
@@ -8,6 +8,8 @@ interface NavbarProps {
   currentUser: UserProfile | null;
   onOpenAuth: () => void;
   onLogout: () => void;
+  onOpenTour?: () => void;
+  onOpenIceQr?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -16,6 +18,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentUser,
   onOpenAuth,
   onLogout,
+  onOpenTour,
+  onOpenIceQr,
 }) => {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
 
@@ -81,7 +85,32 @@ export const Navbar: React.FC<NavbarProps> = ({
         </nav>
 
         {/* Right Actions: User Account + Install PWA + Launch Stealth */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          {/* 30-Second Judge Tour Button */}
+          {onOpenTour && (
+            <button
+              onClick={onOpenTour}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-emerald-500/20 border border-amber-500/40 text-amber-300 hover:text-white hover:border-amber-400 text-xs font-bold transition shadow-md shadow-amber-950/20"
+              title="Launch 30-second guided evaluation walkthrough"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-400 fill-current animate-pulse" />
+              <span className="hidden sm:inline">Judge 30s Demo</span>
+              <span className="sm:hidden">Tour</span>
+            </button>
+          )}
+
+          {/* Emergency ICE QR Card */}
+          {onOpenIceQr && (
+            <button
+              onClick={onOpenIceQr}
+              className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700/80 hover:border-slate-600 text-slate-200 text-xs font-medium transition hover:bg-slate-800"
+              title="Paramedic Emergency ICE QR Code"
+            >
+              <QrCode className="w-3.5 h-3.5 text-red-400" />
+              <span>ICE QR</span>
+            </button>
+          )}
+
           {/* USER ACCOUNT BADGE OR SIGN IN */}
           {currentUser ? (
             <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-700/80 rounded-xl px-2.5 py-1 text-xs">

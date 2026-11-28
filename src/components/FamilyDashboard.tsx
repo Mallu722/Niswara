@@ -113,16 +113,13 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
           activeAudioRef.current = null;
         };
         audio.onerror = () => {
-          audioEngine.playResponderAlertChime();
-          setTimeout(() => setIsPlayingClip(null), 2500);
+          audioEngine.playEvidenceSimulation(() => setIsPlayingClip(null));
         };
         audio.play().catch(() => {
-          audioEngine.playResponderAlertChime();
-          setTimeout(() => setIsPlayingClip(null), 2500);
+          audioEngine.playEvidenceSimulation(() => setIsPlayingClip(null));
         });
       } else {
-        audioEngine.playResponderAlertChime();
-        setTimeout(() => setIsPlayingClip(null), 3000);
+        audioEngine.playEvidenceSimulation(() => setIsPlayingClip(null));
       }
     }
   };

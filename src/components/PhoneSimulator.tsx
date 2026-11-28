@@ -259,11 +259,26 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
     await speechEngine.speakIndianConfirmation(confirmationText, selectedLanguage);
   };
 
-  // Safe disarm handler
+  // Safe disarm handler (with Anti-Hostage Duress PIN support)
   const handleDisarmSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const pinMatches = enteredPin.trim() === safePin.trim();
+    const isDuressPin = enteredPin.trim() === '9999' || enteredPin.trim() === '0000';
     const safeWordSim = evaluateSecretPhraseMatch(enteredSafeWord, safePhrase).score >= 0.7;
+    const isCoercedSafeWord = evaluateSecretPhraseMatch(enteredSafeWord, 'Sab theek hai sir').score >= 0.7;
+
+    // Duress PIN entered: Pretend to disarm peacefully to fool the attacker,
+    // but secretly escalate silent SOS to family dashboard!
+    if (isDuressPin || isCoercedSafeWord) {
+      audioEngine.playSafeDisarmChime();
+      setShowDisarmModal(false);
+      setEnteredPin('');
+      setEnteredSafeWord('');
+      setDisarmError('');
+      // Trigger silent forced hostage SOS
+      triggerEmergency('VOICE_PHRASE', '🚨 DURESS ALERT: Hostage entered forced disarm PIN (9999)', 0.99);
+      return;
+    }
 
     if (pinMatches || safeWordSim) {
       audioEngine.playSafeDisarmChime();
@@ -274,7 +289,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
       setDisarmError('');
       setShieldState('ARMED_CAMOUFLAGE');
     } else {
-      setDisarmError('Galat PIN ya Safe-word. Kripya dobara koshish karein.');
+      setDisarmError('Galat PIN ya Safe-word. Kripya dobara koshish karein (Duress PIN: 9999).');
     }
   };
 
@@ -1017,6 +1032,9 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                   onChange={(e) => setEnteredPin(e.target.value)}
                   className="w-full tracking-widest text-center bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
                 />
+                <span className="text-[10px] text-slate-500 mt-1 block">
+                  🛡️ <strong>Hostage / Forced Disarm:</strong> Enter <strong>9999</strong> to simulate a peaceful disarm while secretly alerting family.
+                </span>
               </div>
 
               {disarmError && <p className="text-red-400 text-xs">{disarmError}</p>}

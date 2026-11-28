@@ -32,6 +32,8 @@ import { AuthModal } from './components/AuthModal';
 import { DpdpConsentModal } from './components/DpdpConsentModal';
 import { BsaEvidenceModal } from './components/BsaEvidenceModal';
 import { IncidentHistory } from './components/IncidentHistory';
+import { JudgeTourModal } from './components/JudgeTourModal';
+import { IceQrModal } from './components/IceQrModal';
 import { audioEngine } from './utils/audioEngine';
 import { extractThreatKeywords } from './utils/phoneticMatcher';
 import { storageService } from './services/storageService';
@@ -49,6 +51,8 @@ export function App() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isDpdpModalOpen, setIsDpdpModalOpen] = useState(false);
   const [isBsaModalOpen, setIsBsaModalOpen] = useState(false);
+  const [isTourModalOpen, setIsTourModalOpen] = useState(false);
+  const [isIceQrModalOpen, setIsIceQrModalOpen] = useState(false);
 
   // Legal Samples for Preview
   const [previewCert, setPreviewCert] = useState<Bsa63Certificate | null>(null);
@@ -399,9 +403,17 @@ export function App() {
       const emergencyMsg = encodeURIComponent(
         `🚨 NISWARA EMERGENCY ALERT 🚨\n\n${currentUser?.name || 'User'} needs URGENT help!\n\n📍 Location: ${currentLocation.address || `${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}`}\n🗺️ Live Maps: https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}\n🩸 Blood Group: ${currentUser?.bloodGroup || 'B+'}\n⚡ Trigger: "${text || 'Emergency phrase spoken'}"\n\nCall 112 ERSS immediately! — Niswara Safety System`
       );
-      // Store for FamilyDashboard to display
-      (window as unknown as Record<string, string>).__niswaraWaLink = `https://wa.me/${phoneForWa}?text=${emergencyMsg}`;
-      (window as unknown as Record<string, string>).__niswaraSmsLink = `sms:${firstContact.phone}?body=${emergencyMsg}`;
+      const waUrl = `https://wa.me/${phoneForWa}?text=${emergencyMsg}`;
+      const smsUrl = `sms:${firstContact.phone}?body=${emergencyMsg}`;
+      (window as unknown as Record<string, string>).__niswaraWaLink = waUrl;
+      (window as unknown as Record<string, string>).__niswaraSmsLink = smsUrl;
+
+      // Real Auto-Dispatch: Open WhatsApp / SMS dispatch immediately for mobile users
+      try {
+        window.open(waUrl, '_blank');
+      } catch {
+        // Pop-up blockers or background mode fallback
+      }
     }
 
     const newLog: IncidentLog = {
@@ -499,6 +511,20 @@ export function App() {
     }
   };
 
+  // Automated step runner for the 30-Second Judge Tour
+  const handleRunTourStep = (stepNumber: number) => {
+    scrollToSimulator();
+    if (stepNumber === 1) {
+      resolveEmergency();
+      handleTranscriptRecorded('Meri table par chabi nahi mil rahi', true);
+    } else if (stepNumber === 2) {
+      handleTranscriptRecorded(secretPhrase, true);
+      triggerEmergency('VOICE_PHRASE', secretPhrase, 0.96);
+    } else if (stepNumber === 3) {
+      handleOpenLegalSample();
+    }
+  };
+
   const scrollToSimulator = () => {
     const el = document.getElementById('try-live');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
@@ -516,6 +542,8 @@ export function App() {
         currentUser={currentUser}
         onOpenAuth={() => setIsAuthModalOpen(true)}
         onLogout={handleLogout}
+        onOpenTour={() => setIsTourModalOpen(true)}
+        onOpenIceQr={() => setIsIceQrModalOpen(true)}
       />
 
       {/* PRIVACY & ETHICAL AUDIO SAFETY NOTICE STRIP */}
@@ -759,6 +787,21 @@ export function App() {
         onClose={() => setIsBsaModalOpen(false)}
         certificate={previewCert}
         erssPacket={previewErss}
+      />
+
+      {/* 30-SECOND JUDGE GUIDED TOUR MODAL */}
+      <JudgeTourModal
+        isOpen={isTourModalOpen}
+        onClose={() => setIsTourModalOpen(false)}
+        onRunStep={handleRunTourStep}
+      />
+
+      {/* PARAMEDIC EMERGENCY MEDICAL ICE QR CARD MODAL */}
+      <IceQrModal
+        isOpen={isIceQrModalOpen}
+        onClose={() => setIsIceQrModalOpen(false)}
+        currentUser={currentUser}
+        currentLocation={currentLocation}
       />
     </div>
   );

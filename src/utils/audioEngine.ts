@@ -347,6 +347,40 @@ class AudioEngine {
       console.warn('Disarm chime playback blocked:', e);
     }
   }
+
+  /**
+   * Generates a realistic radio/police dispatch audio playback simulation
+   * when playing pre-seeded evidence clips that do not yet have user mic blobs.
+   */
+  playEvidenceSimulation(onEnd?: () => void) {
+    try {
+      const ctx = this.initContext();
+      const now = ctx.currentTime;
+
+      // Squawk radio burst
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(620, now);
+      osc.frequency.setValueAtTime(840, now + 0.08);
+      osc.frequency.setValueAtTime(580, now + 0.16);
+
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.linearRampToValueAtTime(0.15, now + 0.2);
+      gain.gain.linearRampToValueAtTime(0.001, now + 1.8);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 1.8);
+
+      if (onEnd) {
+        setTimeout(onEnd, 2000);
+      }
+    } catch {
+      if (onEnd) setTimeout(onEnd, 1500);
+    }
+  }
 }
 
 export const audioEngine = new AudioEngine();
