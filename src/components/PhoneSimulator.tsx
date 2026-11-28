@@ -44,7 +44,7 @@ interface PhoneSimulatorProps {
   preBufferCountdown: number;
   triggerEmergency: (source: TriggerSource, text?: string, confidence?: number) => void;
   resolveEmergency: () => void;
-  onTranscriptRecorded: (text: string, isUser: boolean) => void;
+  onTranscriptRecorded: (text: string, isUser: boolean, isFinal?: boolean) => void;
   onEvidenceRecorded?: (blob: Blob, durationSec: number, snippet?: string) => void;
 }
 
@@ -133,9 +133,9 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
     if (shouldListen) {
       speechEngine.setLanguage(selectedLanguage);
       const started = speechEngine.start(
-        (transcript, _isFinal) => {
+        (transcript, isFinal) => {
           setLiveHeardText(transcript);
-          onTranscriptRecorded(transcript, true);
+          onTranscriptRecorded(transcript, true, Boolean(isFinal));
 
           // Evaluate with Indian Phonetic Engine
           const match = evaluateSecretPhraseMatch(transcript, secretPhrase);
@@ -772,17 +772,17 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                 ) : (
                   <div className="flex flex-col items-center w-full">
                     {/* Mode Selector Pill */}
-                    <div className="flex items-center p-0.5 rounded-full bg-slate-900 border border-slate-800 text-[10px] mb-3">
+                    <div className="flex items-center p-0.5 rounded-full bg-slate-900/90 border border-rose-500/20 text-[10px] mb-3 shadow-inner">
                       <button
                         type="button"
                         onClick={() => {
                           setListenMode('TAP_TO_TALK');
                           setIsTapTalking(false);
                         }}
-                        className={`px-2.5 py-0.5 rounded-full transition font-medium ${
+                        className={`px-3 py-1 rounded-full transition font-semibold ${
                           listenMode === 'TAP_TO_TALK'
-                            ? 'bg-emerald-600 text-white shadow-sm'
-                            : 'text-slate-400 hover:text-slate-200'
+                            ? 'bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-md shadow-rose-950/50'
+                            : 'text-slate-400 hover:text-rose-200'
                         }`}
                       >
                         Tap-to-Talk
@@ -793,10 +793,10 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                           setListenMode('CONTINUOUS');
                           setIsTapTalking(false);
                         }}
-                        className={`px-2.5 py-0.5 rounded-full transition font-medium ${
+                        className={`px-3 py-1 rounded-full transition font-semibold ${
                           listenMode === 'CONTINUOUS'
-                            ? 'bg-amber-600/80 text-white shadow-sm'
-                            : 'text-slate-400 hover:text-slate-200'
+                            ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md'
+                            : 'text-slate-400 hover:text-purple-200'
                         }`}
                       >
                         Continuous
@@ -805,26 +805,47 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
 
                     {listenMode === 'TAP_TO_TALK' ? (
                       /* Big Privacy-First Tap-to-Talk Button */
-                      <div className="flex flex-col items-center">
-                        <button
-                          type="button"
-                          onClick={handleToggleTapToTalk}
-                          className={`w-20 h-20 rounded-full flex flex-col items-center justify-center transition-all duration-300 shadow-xl ${
-                            isTapTalking
-                              ? 'bg-red-600 text-white shadow-red-900/60 scale-105 animate-pulse'
-                              : 'bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border-2 border-emerald-500/50 hover:border-emerald-400'
-                          }`}
-                        >
-                          <Mic className={`w-7 h-7 ${isTapTalking ? 'animate-bounce' : ''}`} />
-                          <span className="text-[9px] font-bold mt-1 uppercase tracking-wider">
-                            {isTapTalking ? 'Stop & Save' : 'Tap & Speak'}
-                          </span>
-                        </button>
+                      <div className="flex flex-col items-center relative">
+                        <div className="relative group">
+                          {/* Ambient soft glow ring */}
+                          <div
+                            className={`absolute -inset-2 rounded-full transition duration-500 ${
+                              isTapTalking
+                                ? 'bg-red-500/40 blur-md animate-pulse'
+                                : 'bg-gradient-to-tr from-rose-500/20 to-purple-500/20 blur-md group-hover:from-rose-500/35 group-hover:to-purple-500/35'
+                            }`}
+                          ></div>
 
-                        <span className="text-[10px] font-medium text-slate-400 mt-2.5">
-                          {isTapTalking ? '🎙️ Mic Open: Speak your phrase...' : '🔒 Mic is OFF (100% Private)'}
+                          <button
+                            type="button"
+                            onClick={handleToggleTapToTalk}
+                            className={`w-24 h-24 rounded-full flex flex-col items-center justify-center transition-all duration-300 shadow-2xl relative cursor-pointer ${
+                              isTapTalking
+                                ? 'bg-gradient-to-tr from-red-600 to-rose-600 text-white scale-105 shadow-rose-900/70 ring-4 ring-rose-400/50'
+                                : 'bg-gradient-to-tr from-rose-500/25 via-pink-500/15 to-purple-600/25 hover:from-rose-500/35 hover:to-purple-600/35 text-rose-200 border-2 border-rose-400/60 hover:border-rose-300 shadow-rose-950/60'
+                            }`}
+                          >
+                            <Mic className={`w-8 h-8 ${isTapTalking ? 'animate-bounce text-white' : 'text-rose-300'}`} />
+                            <span className="text-[10px] font-bold mt-1 uppercase tracking-wider">
+                              {isTapTalking ? 'Stop & Save' : 'Tap & Speak'}
+                            </span>
+                          </button>
+                        </div>
+
+                        <span className="text-[10px] font-semibold text-rose-200 mt-3 flex items-center gap-1.5">
+                          {isTapTalking ? (
+                            <>
+                              <span className="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
+                              <span>Mic Open: Speak your phrase...</span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                              <span>Mic is 100% Asleep (Private)</span>
+                            </>
+                          )}
                         </span>
-                        <span className="text-[9px] text-slate-500 max-w-[220px] text-center mt-0.5">
+                        <span className="text-[9px] text-slate-400 max-w-[220px] text-center mt-0.5">
                           {isTapTalking
                             ? 'Say your covert phrase or safe-word now'
                             : 'Zero listening unless you tap this button'}
@@ -834,13 +855,13 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                         <button
                           type="button"
                           onClick={() => setActiveTab('SETUP')}
-                          className="mt-3 px-2 py-0.5 rounded-lg bg-slate-900/90 border border-slate-800 text-[10px] text-slate-300 hover:text-white hover:border-slate-700 flex items-center gap-1.5 transition"
+                          className="mt-3 px-2.5 py-1 rounded-full bg-slate-900/95 border border-rose-500/20 text-[10px] text-slate-200 hover:text-white hover:border-rose-400/50 flex items-center gap-1.5 transition shadow-sm"
                           title="Click to edit name, blood group, phrase or contacts"
                         >
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                          <span>{currentUser?.name || 'Citizen'}</span>
-                          <span className="text-red-400 font-bold font-mono">({currentUser?.bloodGroup || 'B+'})</span>
-                          <span className="text-slate-500 text-[9px] underline ml-0.5">Edit</span>
+                          <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                          <span className="font-medium">{currentUser?.name || 'Protected User'}</span>
+                          <span className="text-rose-400 font-bold font-mono">({currentUser?.bloodGroup || 'B+'})</span>
+                          <span className="text-slate-400 text-[9px] underline ml-0.5">Edit</span>
                         </button>
                       </div>
                     ) : (

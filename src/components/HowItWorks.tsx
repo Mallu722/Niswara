@@ -45,18 +45,18 @@ export const HowItWorks: React.FC = () => {
   ];
 
   return (
-    <section id="how-it-works" className="py-16 bg-slate-950/60 border-t border-slate-900 relative">
+    <section id="how-it-works" className="py-16 bg-[#090C16] border-t border-rose-950/20 relative">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-3xl mx-auto mb-12">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-3">
-            <CheckCircle className="w-3.5 h-3.5" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs font-semibold uppercase tracking-wider mb-3">
+            <CheckCircle className="w-3.5 h-3.5 text-rose-400" />
             Under The Hood Engineering
           </div>
           <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
-            How Niswara Works Under The Hood
+            How Niswara Protects Under The Hood
           </h2>
           <p className="mt-3 text-slate-400 text-sm sm:text-base">
-            A resilient 4-stage pipeline combining client-side Web Speech, Web Audio, and Indian
+            A resilient 4-stage covert pipeline combining client-side Web Speech, Web Audio, and Indian
             Phonetic NLP to protect lives without needing expensive external servers or paid APIs.
           </p>
         </div>
@@ -68,24 +68,24 @@ export const HowItWorks: React.FC = () => {
             return (
               <div
                 key={idx}
-                className="glass-card rounded-2xl p-5 flex flex-col justify-between hover:border-emerald-500/40 transition-all group"
+                className="glass-card rounded-2xl p-5 flex flex-col justify-between hover:border-rose-500/40 border border-slate-800/80 transition-all group hover:shadow-lg hover:shadow-rose-950/20"
               >
                 <div>
                   <div className="flex items-center justify-between mb-4">
-                    <span className="font-mono text-xs font-bold text-emerald-400/80 bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-800/40">
+                    <span className="font-mono text-xs font-bold text-rose-300 bg-rose-950/50 px-2 py-0.5 rounded border border-rose-800/40">
                       STEP {item.step}
                     </span>
-                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-emerald-400 group-hover:scale-110 transition-transform">
+                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-rose-400 group-hover:scale-110 transition-transform">
                       <Icon className="w-5 h-5" />
                     </div>
                   </div>
-                  <h3 className="font-bold text-base text-slate-100 group-hover:text-emerald-300 transition">
+                  <h3 className="font-bold text-base text-slate-100 group-hover:text-rose-200 transition">
                     {item.title}
                   </h3>
                   <p className="mt-2 text-xs text-slate-400 leading-relaxed">{item.description}</p>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-emerald-400/90 font-medium">
+                <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-rose-300/90 font-medium">
                   <span>{item.tag}</span>
                   <ArrowRight className="w-3.5 h-3.5 opacity-60 group-hover:translate-x-1 transition-transform" />
                 </div>

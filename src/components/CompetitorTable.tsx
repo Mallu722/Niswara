@@ -46,11 +46,11 @@ export const CompetitorTable: React.FC = () => {
   ];
 
   return (
-    <section id="why-niswara-wins" className="py-16 bg-slate-900/40 relative">
+    <section id="why-niswara-wins" className="py-16 bg-[#080B14] relative border-t border-rose-950/20">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-3xl mx-auto mb-12">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-3">
-            <Trophy className="w-3.5 h-3.5" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs font-semibold uppercase tracking-wider mb-3">
+            <Trophy className="w-3.5 h-3.5 text-rose-400" />
             Competitive Benchmarking
           </div>
           <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
@@ -63,7 +63,7 @@ export const CompetitorTable: React.FC = () => {
         </div>
 
         {/* Comparison Matrix Table */}
-        <div className="overflow-x-auto rounded-3xl border border-slate-800 glass-panel shadow-2xl">
+        <div className="overflow-x-auto rounded-3xl border border-slate-800/80 glass-panel shadow-2xl">
           <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead>
               <tr className="bg-slate-900/90 border-b border-slate-800 text-slate-300">
@@ -77,7 +77,7 @@ export const CompetitorTable: React.FC = () => {
                 <th className="py-4 px-3 sm:px-5 font-semibold text-slate-300 w-[17%]">
                   My Safetipin
                 </th>
-                <th className="py-4 px-4 sm:px-6 font-extrabold text-emerald-300 bg-emerald-950/40 border-l border-emerald-500/40 w-[25%]">
+                <th className="py-4 px-4 sm:px-6 font-extrabold text-rose-200 bg-gradient-to-r from-rose-950/40 to-purple-950/40 border-l border-rose-500/40 w-[25%]">
                   Niswara (निःस्वर)
                 </th>
               </tr>
@@ -87,7 +87,7 @@ export const CompetitorTable: React.FC = () => {
                 <tr key={i} className="hover:bg-slate-800/30 transition">
                   <td className="py-4 px-4 sm:px-6 font-bold text-slate-200">
                     <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                      <span className="w-2 h-2 rounded-full bg-rose-400"></span>
                       <span>{row.capability}</span>
                     </div>
                   </td>
@@ -109,9 +109,9 @@ export const CompetitorTable: React.FC = () => {
                       <span>{row.safetipin}</span>
                     </div>
                   </td>
-                  <td className="py-4 px-4 sm:px-6 bg-emerald-950/20 text-emerald-100 text-xs leading-relaxed font-bold border-l border-emerald-500/30">
+                  <td className="py-4 px-4 sm:px-6 bg-gradient-to-r from-rose-950/20 to-purple-950/20 text-rose-100 text-xs leading-relaxed font-bold border-l border-rose-500/30">
                     <div className="flex items-start gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
                       <span>{row.niswara}</span>
                     </div>
                   </td>

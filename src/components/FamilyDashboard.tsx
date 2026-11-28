@@ -192,34 +192,39 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                 <Phone className="w-3.5 h-3.5 fill-current" />
                 Call 112 ERSS
               </a>
-              {/* WhatsApp Emergency Alert Deep Link */}
+              {/* WhatsApp & SMS Emergency Deep Links */}
               {(() => {
-                const waLink = (window as unknown as Record<string, string>).__niswaraWaLink;
-                const smsLink = (window as unknown as Record<string, string>).__niswaraSmsLink;
+                const firstContact = trustedContacts[0];
+                const targetPhone = firstContact?.phone ? firstContact.phone.replace(/[^0-9]/g, '') : '919823100000';
+                const phoneForWa = targetPhone.length === 10 ? `91${targetPhone}` : targetPhone;
+                const emergencyMsg = encodeURIComponent(
+                  `🚨 NISWARA EMERGENCY ALERT 🚨\n\n${currentUser?.name || 'Protected User'} needs URGENT help!\n\n📍 Location: ${currentLocation.address || `${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}`}\n🗺️ Live Maps: https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}\n🩸 Blood Group: ${currentUser?.bloodGroup || 'B+'}\n⚡ Trigger: "${latestIncident?.triggerText || 'Covert Emergency Phrase'}"\n\nCall 112 ERSS immediately! — Niswara Women Safety`
+                );
+                const fallbackWa = `https://wa.me/${phoneForWa}?text=${emergencyMsg}`;
+                const fallbackSms = `sms:${firstContact?.phone || '+919823100000'}?body=${emergencyMsg}`;
+                const waLink = (window as unknown as Record<string, string>).__niswaraWaLink || fallbackWa;
+                const smsLink = (window as unknown as Record<string, string>).__niswaraSmsLink || fallbackSms;
+
                 return (
                   <>
-                    {waLink && (
-                      <a
-                        href={waLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition shadow-lg shadow-emerald-900/40"
-                        title="Send WhatsApp Emergency Alert to Parents / Trusted Contact"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5 fill-current" />
-                        WhatsApp Alert
-                      </a>
-                    )}
-                    {smsLink && (
-                      <a
-                        href={smsLink}
-                        className="flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs transition shadow-lg shadow-blue-900/40"
-                        title="Send Instant SMS / Messenger Alert with Location to Family"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        SMS Messenger
-                      </a>
-                    )}
+                    <a
+                      href={waLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1.5 px-3.5 py-2 bg-[#25D366] hover:bg-[#20ba59] text-white font-bold rounded-xl text-xs transition shadow-lg shadow-emerald-950/50"
+                      title="Send WhatsApp Emergency Alert to Parents / Trusted Contact"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5 fill-current" />
+                      WhatsApp Family Alert
+                    </a>
+                    <a
+                      href={smsLink}
+                      className="flex items-center gap-1.5 px-3 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold rounded-xl text-xs transition shadow-lg shadow-purple-950/50"
+                      title="Send Instant SMS / Messenger Alert with Location to Family"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      SMS Messenger
+                    </a>
                   </>
                 );
               })()}

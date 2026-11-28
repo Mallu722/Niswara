@@ -46,46 +46,46 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full backdrop-blur-xl bg-[#0B0F19]/85 border-b border-slate-800/80 transition-all">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+    <header className="sticky top-0 z-40 w-full backdrop-blur-xl bg-[#0A0D17]/95 border-b border-rose-500/10 transition-all shadow-md">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         {/* Brand Logo */}
-        <a href="#" className="flex items-center gap-2.5 group">
-          <div className="p-2 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 text-slate-950 font-bold shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition-transform">
+        <a href="#" className="flex items-center gap-2.5 shrink-0 group">
+          <div className="p-2 rounded-2xl bg-gradient-to-tr from-rose-500 via-pink-500 to-purple-500 text-white font-bold shadow-lg shadow-rose-500/25 group-hover:scale-105 transition-transform">
             <Shield className="w-5 h-5 fill-current" />
           </div>
           <div>
             <div className="flex items-center gap-1.5">
               <span className="text-base font-extrabold tracking-tight text-white">Niswara</span>
-              <span className="text-xs font-semibold text-emerald-400 font-hindi">(निःस्वर)</span>
+              <span className="text-xs font-semibold text-rose-400 font-hindi">(निःस्वर)</span>
             </div>
             <span className="text-[10px] text-slate-400 block -mt-1 tracking-wider uppercase font-medium">
-              Silent Voice Shield
+              Women &amp; Citizen Safety Shield
             </span>
           </div>
         </a>
 
-        {/* Navigation Links */}
-        <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-slate-300">
-          <a href="#try-live" className="hover:text-emerald-400 transition">
-            Live App & Simulator
+        {/* Navigation Links - Hidden on smaller screens to prevent any overlap */}
+        <nav className="hidden xl:flex items-center gap-5 text-xs font-medium text-slate-300">
+          <a href="#try-live" className="hover:text-rose-400 transition">
+            Live App &amp; Simulator
           </a>
-          <a href="#how-it-works" className="hover:text-emerald-400 transition">
+          <a href="#how-it-works" className="hover:text-rose-400 transition">
             How It Works
           </a>
-          <a href="#legal-standards" className="hover:text-emerald-400 transition">
+          <a href="#legal-standards" className="hover:text-rose-400 transition">
             Indian Legal Standards
           </a>
-          <a href="#why-niswara-wins" className="hover:text-emerald-400 transition">
+          <a href="#why-niswara-wins" className="hover:text-rose-400 transition">
             Why Niswara Wins
           </a>
-          <div className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-emerald-950/40 border border-emerald-800/40 text-emerald-300">
-            <Lock className="w-3 h-3 text-emerald-400" />
-            <span>DPDP 2025 Compliant</span>
+          <div className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-rose-950/40 border border-rose-800/40 text-rose-300">
+            <Lock className="w-3 h-3 text-rose-400" />
+            <span>DPDP 2025</span>
           </div>
         </nav>
 
         {/* Right Actions: User Account + Install PWA + Launch Stealth */}
-        <div className="flex items-center gap-2 sm:gap-2.5">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           {/* 30-Second Judge Tour Button */}
           {onOpenTour && (
             <button

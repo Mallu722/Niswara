@@ -329,26 +329,33 @@ export function App() {
     }
   };
 
-  // Add transcript record with deduplication (prevents repeated lines)
-  const handleTranscriptRecorded = (text: string, isUser: boolean) => {
+  // Add transcript record with robust deduplication (prevents repeated lines)
+  const handleTranscriptRecorded = (text: string, isUser: boolean, isFinal: boolean = true) => {
     if (!text || !text.trim()) return;
     const cleanText = text.trim();
 
     setTranscripts((prev) => {
-      // Check if last transcript is identical or is a prefix/suffix expansion of cleanText
       if (prev.length > 0) {
         const last = prev[prev.length - 1];
-        if (last.text.trim().toLowerCase() === cleanText.toLowerCase()) {
-          // Exact duplicate within short time, ignore
+        const lastLower = last.text.trim().toLowerCase();
+        const currLower = cleanText.toLowerCase();
+
+        // 1. Exact duplicate check against last item
+        if (lastLower === currLower) {
           return prev;
         }
-        // If last transcript is a subphrase of cleanText recorded within 2 seconds, update it instead of adding new line
-        if (cleanText.toLowerCase().startsWith(last.text.trim().toLowerCase()) && last.speaker === (isUser ? 'user' : 'surroundings')) {
+
+        // 2. Continuous accumulation: if one is a prefix/substring of the other (e.g. "ಹಲೋ" -> "ಹಲೋ ಹಲೋ")
+        if (
+          currLower.startsWith(lastLower) ||
+          lastLower.startsWith(currLower) ||
+          (!isFinal && last.speaker === (isUser ? 'user' : 'surroundings'))
+        ) {
           const threats = extractThreatKeywords(cleanText);
           const updated = [...prev];
           updated[updated.length - 1] = {
             ...last,
-            text: cleanText,
+            text: cleanText.length >= last.text.length ? cleanText : last.text,
             isThreat: threats.length > 0,
             threatKeywords: threats,
             timestamp: new Date().toLocaleTimeString('en-IN', {
@@ -359,6 +366,12 @@ export function App() {
             }),
           };
           return updated;
+        }
+
+        // 3. Check if this exact text already exists in the last 2 items (debounce echo)
+        const recentDuplicate = prev.slice(-2).some((item) => item.text.trim().toLowerCase() === currLower);
+        if (recentDuplicate) {
+          return prev;
         }
       }
 
