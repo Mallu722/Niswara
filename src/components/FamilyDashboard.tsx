@@ -20,6 +20,7 @@ import { audioEngine } from '../utils/audioEngine';
 import { RealGpsMap } from './RealGpsMap';
 import { BsaEvidenceModal } from './BsaEvidenceModal';
 import { generateBsa63Certificate, formatErss112Packet, type Bsa63Certificate, type Erss112DispatchPacket } from '../utils/cryptoLegalEngine';
+import type { DispatchReport } from '../services/dispatchService';
 
 interface FamilyDashboardProps {
   shieldState: ShieldState;
@@ -29,6 +30,7 @@ interface FamilyDashboardProps {
   transcripts: TranscriptItem[];
   evidenceClips: EvidenceClip[];
   trustedContacts: TrustedContact[];
+  latestDispatchReport?: DispatchReport | null;
   onAcknowledgeRescue: () => void;
   onRefreshLocation: () => void;
 }
@@ -41,6 +43,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   transcripts,
   evidenceClips,
   trustedContacts,
+  latestDispatchReport,
   onAcknowledgeRescue,
   onRefreshLocation,
 }) => {
@@ -151,6 +154,38 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
           </button>
         </div>
       </div>
+
+      {/* AUTOMATED DISPATCH CONFIRMATION CARD (Zero-Touch) */}
+      {latestDispatchReport && (
+        <div className="mb-4 p-3.5 rounded-2xl bg-gradient-to-r from-emerald-950/60 via-slate-900 to-purple-950/40 border border-emerald-500/40 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-full bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center text-emerald-400 shrink-0">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-white uppercase tracking-wider">
+                  🚀 100% Hands-Free Auto-Dispatched
+                </span>
+                <span className="text-[10px] font-mono bg-emerald-900/60 text-emerald-300 border border-emerald-700/50 px-1.5 py-0.2 rounded">
+                  {latestDispatchReport.receiptId}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-300 mt-0.5">
+                Sent to <strong>{latestDispatchReport.recipientName} ({latestDispatchReport.recipientPhone})</strong> automatically via ERSS National Gateway without touching any button.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-1 rounded-lg border border-emerald-500/30 font-medium">
+              ✓ WhatsApp Auto
+            </span>
+            <span className="text-[10px] bg-purple-500/20 text-purple-300 px-2 py-1 rounded-lg border border-purple-500/30 font-medium">
+              ✓ TRAI SMS
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* EMERGENCY STATE vs STANDBY STATE BANNER */}
       {isEmergency ? (

@@ -84,10 +84,10 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
   const [micStatus, setMicStatus] = useState<'STANDBY' | 'LISTENING' | 'ERROR'>('STANDBY');
   const [phraseStrength, setPhraseStrength] = useState<PhraseStrengthResult | null>(null);
 
-  // Privacy-first listening mode:
-  // TAP_TO_TALK (Default): Mic stays 100% OFF until user clicks "Tap to Talk"
-  // CONTINUOUS: Optional high-risk walk patrol mode
-  const [listenMode, setListenMode] = useState<'TAP_TO_TALK' | 'CONTINUOUS'>('TAP_TO_TALK');
+  // Listening mode:
+  // CONTINUOUS (Default): 100% Hands-Free Covert Guard — listens automatically in RAM without touching the phone
+  // TAP_TO_TALK: Optional push-to-talk mode
+  const [listenMode, setListenMode] = useState<'CONTINUOUS' | 'TAP_TO_TALK'>('CONTINUOUS');
   const [isTapTalking, setIsTapTalking] = useState(false);
 
   // Contact add drawer state
@@ -143,13 +143,22 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
 
           if (match.status === 'TRIGGER') {
             triggerEmergency('VOICE_PHRASE', transcript, match.score);
+
+            // AUTOMATIC EVIDENCE RECORDING (Hands-Free):
+            // Start capturing ambient audio immediately for 4 seconds, then save to evidence clips
+            audioEngine.startVoiceRecording().then((recStarted) => {
+              if (recStarted) {
+                setTimeout(async () => {
+                  const rec = await audioEngine.stopVoiceRecording();
+                  if (rec && onEvidenceRecorded) {
+                    onEvidenceRecorded(rec.blob, rec.durationSec, transcript);
+                  }
+                }, 4000);
+              }
+            }).catch((e) => console.warn('Auto evidence audio error:', e));
+
             if (listenMode === 'TAP_TO_TALK') {
               setIsTapTalking(false);
-              audioEngine.stopVoiceRecording().then((rec) => {
-                if (rec && onEvidenceRecorded) {
-                  onEvidenceRecorded(rec.blob, rec.durationSec, transcript);
-                }
-              });
             }
           } else if (match.status === 'PRE_BUFFER' && shieldState !== 'PRE_BUFFER') {
             setShieldState('PRE_BUFFER');
@@ -865,15 +874,50 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                         </button>
                       </div>
                     ) : (
-                      /* Continuous / Walk Mode Card */
-                      <div className="flex flex-col items-center text-slate-600 py-2">
-                        <ShieldCheck className="w-8 h-8 text-amber-500/80 mb-1" />
-                        <span className="text-[11px] text-slate-300 font-medium">
-                          Active High-Risk Patrol
+                      /* Continuous / 100% Hands-Free Covert Guard View */
+                      <div className="flex flex-col items-center py-2 relative w-full">
+                        {/* Ambient pulsing ripple circles */}
+                        <div className="relative group flex items-center justify-center">
+                          <span className="absolute w-28 h-28 rounded-full bg-rose-500/10 animate-ping duration-1000"></span>
+                          <span className="absolute w-24 h-24 rounded-full bg-purple-500/15 animate-pulse"></span>
+
+                          <div className="w-22 h-22 rounded-full flex flex-col items-center justify-center bg-gradient-to-tr from-purple-950/60 via-rose-950/40 to-slate-900/90 border-2 border-rose-500/50 shadow-2xl relative z-10">
+                            <ShieldCheck className="w-8 h-8 text-rose-300 animate-pulse" />
+                            <span className="text-[9px] font-extrabold mt-1 text-rose-200 uppercase tracking-widest">
+                              Hands-Free
+                            </span>
+                          </div>
+                        </div>
+
+                        <span className="text-[11px] font-bold text-rose-200 mt-2.5 flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                          <span>Hands-Free Shield Guard Active</span>
                         </span>
-                        <span className="text-[9px] text-amber-400/80 mt-0.5">
-                          Listening for covert phrase continuously
-                        </span>
+                        <p className="text-[9px] text-slate-300 max-w-[230px] text-center mt-1 leading-snug">
+                          <strong>No touch needed!</strong> Just say your phrase naturally into the air:
+                        </p>
+                        <div className="mt-1 px-2.5 py-1 rounded-lg bg-rose-950/40 border border-rose-500/30 text-[10px] text-rose-200 font-medium max-w-[240px] truncate text-center italic shadow-inner">
+                          "{secretPhrase}"
+                        </div>
+
+                        {liveHeardText && (
+                          <div className="mt-1 text-[9px] text-emerald-300 font-mono truncate max-w-[230px]">
+                            Heard: "{liveHeardText}"
+                          </div>
+                        )}
+
+                        {/* Quick User & Blood Group Badge with Settings Shortcut */}
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('SETUP')}
+                          className="mt-2.5 px-2.5 py-0.5 rounded-full bg-slate-900/95 border border-rose-500/20 text-[10px] text-slate-300 hover:text-white hover:border-rose-400/50 flex items-center gap-1.5 transition shadow-sm"
+                          title="Click to edit name, blood group, phrase or contacts"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                          <span className="font-medium">{currentUser?.name || 'Protected User'}</span>
+                          <span className="text-rose-400 font-bold font-mono">({currentUser?.bloodGroup || 'B+'})</span>
+                          <span className="text-slate-400 text-[9px] underline ml-0.5">Edit</span>
+                        </button>
                       </div>
                     )}
                   </div>
