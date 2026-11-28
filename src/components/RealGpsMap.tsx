@@ -32,10 +32,11 @@ export const RealGpsMap: React.FC<RealGpsMapProps> = ({
         attributionControl: false,
       });
 
-      // Dark style tile layer from CartoDB or OpenStreetMap
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      // 100% Free OpenStreetMap standard tile layer (Zero API keys required, never blocked)
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
-        subdomains: 'abcd',
+        subdomains: ['a', 'b', 'c'],
+        attribution: '&copy; OpenStreetMap contributors',
       }).addTo(map);
 
       mapInstanceRef.current = map;
