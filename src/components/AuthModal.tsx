@@ -29,6 +29,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthSuc
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [bloodGroup, setBloodGroup] = useState('B+');
+  const [emergencyNotes, setEmergencyNotes] = useState('');
   const [secretPhrase, setSecretPhrase] = useState('Papa, laal wali chabi table pe rakhi hai');
   const [safePhrase, setSafePhrase] = useState('Sab theek hai, main ghar pahunch gayi');
   const [safePin, setSafePin] = useState('1234');
@@ -71,6 +73,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthSuc
       name: name.trim(),
       email: email.trim(),
       phone: phone.trim(),
+      bloodGroup: bloodGroup || 'B+',
+      emergencyNotes: emergencyNotes || 'No critical drug allergies',
       password: password || 'password123',
       language,
       secretPhrase,
@@ -292,29 +296,63 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthSuc
             </div>
 
             {/* Language & Phrases */}
+            <div className="grid grid-cols-3 gap-2">
+              <div className="col-span-2">
+                <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block mb-1">
+                  Vernacular Language
+                </label>
+                <select
+                  value={language}
+                  onChange={(e) => {
+                    const lang = e.target.value as LanguageCode;
+                    setLanguage(lang);
+                    const opt = SUPPORTED_LANGUAGES.find((l) => l.code === lang);
+                    if (opt) {
+                      setSecretPhrase(opt.defaultPhrase);
+                      setSafePhrase(opt.deactivationPhrase);
+                    }
+                  }}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
+                >
+                  {SUPPORTED_LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.native} ({l.label})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-red-400 uppercase tracking-wider block mb-1">
+                  ICE Blood
+                </label>
+                <select
+                  value={bloodGroup}
+                  onChange={(e) => setBloodGroup(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-bold text-red-400 focus:outline-none focus:border-red-500"
+                >
+                  <option value="A+">A+</option>
+                  <option value="A-">A-</option>
+                  <option value="B+">B+</option>
+                  <option value="B-">B-</option>
+                  <option value="O+">O+</option>
+                  <option value="O-">O-</option>
+                  <option value="AB+">AB+</option>
+                  <option value="AB-">AB-</option>
+                </select>
+              </div>
+            </div>
+
             <div>
               <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block mb-1">
-                Vernacular Language
+                Medical Allergies / Emergency Notes (Optional)
               </label>
-              <select
-                value={language}
-                onChange={(e) => {
-                  const lang = e.target.value as LanguageCode;
-                  setLanguage(lang);
-                  const opt = SUPPORTED_LANGUAGES.find((l) => l.code === lang);
-                  if (opt) {
-                    setSecretPhrase(opt.defaultPhrase);
-                    setSafePhrase(opt.deactivationPhrase);
-                  }
-                }}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
-              >
-                {SUPPORTED_LANGUAGES.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.native} ({l.label})
-                  </option>
-                ))}
-              </select>
+              <input
+                type="text"
+                placeholder="e.g. Diabetic, Penicillin allergy, Asthma"
+                value={emergencyNotes}
+                onChange={(e) => setEmergencyNotes(e.target.value)}
+                className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
+              />
             </div>
 
             <div>

@@ -73,6 +73,8 @@ class StorageService {
     name: string;
     email: string;
     phone: string;
+    bloodGroup?: string;
+    emergencyNotes?: string;
     password?: string;
     language?: LanguageCode;
     secretPhrase?: string;
@@ -95,6 +97,8 @@ class StorageService {
       name: userData.name,
       email: userData.email,
       phone: userData.phone,
+      bloodGroup: userData.bloodGroup || 'B+',
+      emergencyNotes: userData.emergencyNotes || 'No critical allergies',
       password: userData.password || 'password123',
       secretPhrase: userData.secretPhrase || 'Papa, laal wali chabi table pe rakhi hai',
       safePhrase: userData.safePhrase || 'Sab theek hai, main ghar pahunch gayi',
