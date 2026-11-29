@@ -47,9 +47,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthSuc
     e.preventDefault();
     setError('');
 
+    const identifier = email.trim();
+    if (!identifier) {
+      setError('Please enter your email or phone number.');
+      return;
+    }
+
     try {
-      const res = await apiClient.login(email || phone, password);
+      const res = await apiClient.login(identifier, password);
       if (res && res.user) {
+        storageService.saveCurrentUser(res.user);
         onAuthSuccess(res.user);
         onClose();
         return;
@@ -58,7 +65,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthSuc
       // Fallback to local storage
     }
 
-    const user = storageService.login(email, password);
+    const user = storageService.login(identifier, password);
     if (user) {
       onAuthSuccess(user);
       onClose();
@@ -105,6 +112,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthSuc
     try {
       const res = await apiClient.register(payload);
       if (res && res.user) {
+        storageService.saveCurrentUser(res.user);
         onAuthSuccess(res.user);
         onClose();
         return;
@@ -122,6 +130,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthSuc
     try {
       const res = await apiClient.login('ananya@example.com', 'password123');
       if (res && res.user) {
+        storageService.saveCurrentUser(res.user);
         onAuthSuccess(res.user);
         onClose();
         return;
@@ -217,17 +226,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthSuc
           <form onSubmit={handleLogin} className="space-y-3.5">
             <div>
               <label className="text-[11px] font-semibold text-slate-300 uppercase tracking-wider block mb-1">
-                Email Address
+                Email Address or Mobile Number
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
-                  type="email"
+                  type="text"
                   required
-                  placeholder="name@example.com"
+                  placeholder="name@example.com or +91 98XXX XXXXX"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
+                  className="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-rose-500"
                 />
               </div>
             </div>

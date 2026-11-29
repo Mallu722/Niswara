@@ -25,13 +25,11 @@ import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { PhoneSimulator } from './components/PhoneSimulator';
 import { FamilyDashboard } from './components/FamilyDashboard';
-import { LegalStandardsHub } from './components/LegalStandardsHub';
 import { HowItWorks } from './components/HowItWorks';
-import { CompetitorTable } from './components/CompetitorTable';
+import { DemoVideoSection } from './components/DemoVideoSection';
 import { AuthModal } from './components/AuthModal';
 import { DpdpConsentModal } from './components/DpdpConsentModal';
 import { BsaEvidenceModal } from './components/BsaEvidenceModal';
-import { IncidentHistory } from './components/IncidentHistory';
 import { JudgeTourModal } from './components/JudgeTourModal';
 import { IceQrModal } from './components/IceQrModal';
 import { audioEngine } from './utils/audioEngine';
@@ -545,40 +543,6 @@ export function App() {
     );
   };
 
-  // Handle opening BSA modal for a specific incident (from IncidentHistory)
-  const handleOpenIncidentBsa = async (incident: IncidentLog) => {
-    const cert = await generateBsa63Certificate({
-      incidentId: incident.id,
-      userName: currentUser?.name || 'Protected User',
-      userPhone: currentUser?.phone || '+91 XXXXX XXXXX',
-      triggerText: incident.triggerText,
-      triggerSource: incident.triggerSource,
-      location: incident.location,
-      transcriptsText: transcripts.map((t) => t.text).join(' '),
-    });
-    setPreviewCert(cert);
-    const packet = await formatErss112Packet({
-      incidentId: incident.id,
-      user: currentUser,
-      location: incident.location,
-      triggerText: incident.triggerText,
-      triggerSource: incident.triggerSource,
-      acousticLevel: incident.acousticLevel,
-      threatKeywords: transcripts.flatMap((t) => t.threatKeywords),
-    });
-    setPreviewErss(packet);
-    setIsBsaModalOpen(true);
-  };
-
-  // Clear incident history (DPDP erase)
-  const handleClearIncidentHistory = () => {
-    if (!currentUser) return;
-    if (window.confirm('Delete all incident logs for this user? This cannot be undone.')) {
-      storageService.clearIncidents(currentUser.id);
-      setIncidentLogs([]);
-    }
-  };
-
   // Automated step runner for the 30-Second Judge Tour
   const handleRunTourStep = (stepNumber: number) => {
     scrollToSimulator();
@@ -765,74 +729,11 @@ export function App() {
           </div>
         </section>
 
-        {/* Section 3: Indian Legal & National Standards Hub */}
-        <LegalStandardsHub
-          onOpenDpdpModal={() => setIsDpdpModalOpen(true)}
-          onOpenBsaSample={handleOpenLegalSample}
-        />
-
-        {/* Section 4: Engineering Pipeline (How It Works) */}
+        {/* Section 2: How It Works Engineering Pipeline */}
         <HowItWorks />
 
-        {/* Section 5: Competitive Comparison Matrix */}
-        <CompetitorTable />
-
-        {/* Section 5b: Incident History — user's personal BSA-sealed log */}
-        <div className="border-t border-slate-900">
-          <IncidentHistory
-            incidentLogs={incidentLogs}
-            currentUser={currentUser}
-            onOpenBsa={handleOpenIncidentBsa}
-            onClearHistory={handleClearIncidentHistory}
-          />
-        </div>
-
-        {/* Section 6: National Mission & Impact in India */}
-        <section id="impact" className="py-16 bg-[#0B0F19] border-t border-slate-900">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="text-center max-w-3xl mx-auto mb-10">
-              <span className="text-xs font-semibold text-emerald-400 uppercase tracking-widest bg-emerald-950/40 px-3 py-1 rounded-full border border-emerald-800/40">
-                A Mission For Bharat
-              </span>
-              <h2 className="text-2xl sm:text-4xl font-extrabold text-white mt-3">
-                Built to Protect India’s Vulnerable Citizens
-              </h2>
-              <p className="mt-2 text-slate-400 text-sm">
-                No app can protect you if reaching for your phone triggers violence. Niswara is
-                crafted specifically for Indian realities.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="p-6 rounded-3xl glass-card border border-slate-800 hover:border-emerald-500/40 transition">
-                <div className="text-emerald-400 font-extrabold text-3xl mb-1">5.4 Crore+</div>
-                <h4 className="font-bold text-slate-100 text-sm">Night-Shift & BPO Workers</h4>
-                <p className="mt-2 text-xs text-slate-400 leading-relaxed">
-                  Tech parks in Bengaluru, Pune, Gurugram, Hyderabad, Noida, and Chennai where
-                  late-night cab and auto travel carries real safety anxieties.
-                </p>
-              </div>
-
-              <div className="p-6 rounded-3xl glass-card border border-slate-800 hover:border-emerald-500/40 transition">
-                <div className="text-emerald-400 font-extrabold text-3xl mb-1">1.2 Crore+</div>
-                <h4 className="font-bold text-slate-100 text-sm">Gig Delivery & Transit Partners</h4>
-                <p className="mt-2 text-xs text-slate-400 leading-relaxed">
-                  Zomato, Swiggy, Blinkit, and Uber/Ola drivers navigating poorly lit roads after
-                  midnight with zero defense during robbery or harassment.
-                </p>
-              </div>
-
-              <div className="p-6 rounded-3xl glass-card border border-slate-800 hover:border-emerald-500/40 transition">
-                <div className="text-emerald-400 font-extrabold text-3xl mb-1">4.8 Crore+</div>
-                <h4 className="font-bold text-slate-100 text-sm">Senior Citizens Living Alone</h4>
-                <p className="mt-2 text-xs text-slate-400 leading-relaxed">
-                  Elderly parents who cannot navigate complex touchscreen apps during a home
-                  intruder or sudden medical collapse. Simple spoken words summon rescue.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
+        {/* Section 3: Hackathon Pitch Video & Live Walkthrough Showcase */}
+        <DemoVideoSection />
       </main>
 
       {/* Footer */}
@@ -855,9 +756,16 @@ export function App() {
             <span>•</span>
             <button
               onClick={() => setIsDpdpModalOpen(true)}
-              className="text-[11px] text-emerald-400 hover:underline"
+              className="text-[11px] text-rose-400 hover:underline"
             >
               DPDP Right to Erase
+            </button>
+            <span>•</span>
+            <button
+              onClick={handleOpenLegalSample}
+              className="text-[11px] text-rose-400 hover:underline"
+            >
+              BSA 63(4) Evidence Standard
             </button>
             <span>•</span>
             <a

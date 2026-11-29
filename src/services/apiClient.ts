@@ -70,32 +70,12 @@ export class ApiClient {
       console.warn('Backend unavailable during login, attempting local login:', err);
     }
 
-    const current = storageService.getCurrentUser();
-    if (current && (current.phone === identifier || current.email === identifier)) {
-      return { user: current };
+    const localUser = storageService.login(identifier, password);
+    if (localUser) {
+      return { user: localUser };
     }
 
-    // Default fallback user for testing
-    const defaultUser = storageService.getCurrentUser() || {
-      id: 'usr_default_ananya',
-      name: 'Ananya Sharma',
-      email: 'ananya@example.com',
-      phone: identifier,
-      bloodGroup: 'B+',
-      emergencyNotes: 'Carrying inhaler. Penicillin allergy.',
-      secretPhrase: 'Papa, laal wali chabi table pe rakhi hai',
-      safePhrase: 'Sab theek hai, main ghar pahunch gayi',
-      safePin: '1234',
-      language: 'hi-IN' as const,
-      trustedContacts: [
-        { id: '1', name: 'Maa (Mother)', phone: '+91 98231 00000', relation: 'Mother' },
-        { id: '2', name: 'Aarav Sharma', phone: '+91 97120 11111', relation: 'Brother' },
-      ],
-      privacyConsentGiven: true,
-      createdAt: new Date().toISOString(),
-    };
-    storageService.saveCurrentUser(defaultUser);
-    return { user: defaultUser };
+    throw new Error('Account not found with this phone number or email. Please register first.');
   }
 
   async uploadEvidenceAudio(

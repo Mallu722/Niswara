@@ -64,19 +64,17 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </a>
 
-        {/* Navigation Links - Hidden on smaller screens to prevent any overlap */}
-        <nav className="hidden xl:flex items-center gap-5 text-xs font-medium text-slate-300">
+        {/* Clean Navigation Links */}
+        <nav className="hidden lg:flex items-center gap-6 text-xs font-semibold text-slate-300">
           <a href="#try-live" className="hover:text-rose-400 transition">
-            Live App &amp; Simulator
+            Live Simulator
           </a>
           <a href="#how-it-works" className="hover:text-rose-400 transition">
             How It Works
           </a>
-          <a href="#legal-standards" className="hover:text-rose-400 transition">
-            Indian Legal Standards
-          </a>
-          <a href="#why-niswara-wins" className="hover:text-rose-400 transition">
-            Why Niswara Wins
+          <a href="#demo-video" className="hover:text-rose-400 transition flex items-center gap-1.5 text-rose-300">
+            <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+            Demo Video
           </a>
           <div className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-rose-950/40 border border-rose-800/40 text-rose-300">
             <Lock className="w-3 h-3 text-rose-400" />

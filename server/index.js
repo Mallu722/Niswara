@@ -100,9 +100,15 @@ app.post('/api/auth/login', (req, res) => {
   }
 
   const db = readDatabase();
-  const user = db.users.find(
-    (u) => (u.phone === identifier || u.email === identifier) && u.password === password
-  );
+  const cleanId = String(identifier).toLowerCase().trim();
+  const cleanPhone = String(identifier).replace(/\D/g, '');
+
+  const user = db.users.find((u) => {
+    const matchEmail = u.email && u.email.toLowerCase().trim() === cleanId;
+    const userPhoneDigits = (u.phone || '').replace(/\D/g, '');
+    const matchPhone = cleanPhone.length >= 6 && userPhoneDigits.endsWith(cleanPhone.slice(-10));
+    return (matchEmail || matchPhone) && (!u.password || u.password === password);
+  });
 
   if (!user) {
     return res.status(401).json({ error: 'Invalid phone/email or password' });

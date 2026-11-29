@@ -66,11 +66,22 @@ class StorageService {
     localStorage.setItem(CURRENT_USER_KEY, user.id);
   }
 
-  login(email: string, password?: string): UserProfile | null {
+  login(identifier: string, password?: string): UserProfile | null {
     const users = this.getUsers();
-    const user = users.find(
-      (u) => u.email.toLowerCase().trim() === email.toLowerCase().trim()
-    );
+    const cleanId = identifier.toLowerCase().trim();
+    const cleanPhoneDigits = identifier.replace(/\D/g, '');
+
+    const user = users.find((u) => {
+      const matchEmail = Boolean(u.email && u.email.toLowerCase().trim() === cleanId);
+      const userPhoneDigits = (u.phone || '').replace(/\D/g, '');
+      const matchPhone = Boolean(
+        cleanPhoneDigits.length >= 6 &&
+        userPhoneDigits.length >= 6 &&
+        (userPhoneDigits.endsWith(cleanPhoneDigits.slice(-10)) || cleanPhoneDigits.endsWith(userPhoneDigits.slice(-10)))
+      );
+      return matchEmail || matchPhone;
+    });
+
     if (user) {
       if (password && user.password && user.password !== password) {
         return null; // Invalid password
@@ -95,13 +106,30 @@ class StorageService {
     trustedContacts?: TrustedContact[];
   }): UserProfile {
     const users = this.getUsers();
-    const existing = users.find(
-      (u) => u.email.toLowerCase().trim() === userData.email.toLowerCase().trim()
-    );
-    if (existing) {
-      // Return existing user logged in
-      localStorage.setItem(CURRENT_USER_KEY, existing.id);
-      return existing;
+    const cleanEmail = (userData.email || '').toLowerCase().trim();
+    const cleanPhoneDigits = (userData.phone || '').replace(/\D/g, '');
+
+    const existingIndex = users.findIndex((u) => {
+      const matchEmail = Boolean(cleanEmail && u.email && u.email.toLowerCase().trim() === cleanEmail);
+      const userPhoneDigits = (u.phone || '').replace(/\D/g, '');
+      const matchPhone = Boolean(
+        cleanPhoneDigits.length >= 6 &&
+        userPhoneDigits.length >= 6 &&
+        (userPhoneDigits.endsWith(cleanPhoneDigits.slice(-10)) || cleanPhoneDigits.endsWith(userPhoneDigits.slice(-10)))
+      );
+      return matchEmail || matchPhone;
+    });
+
+    if (existingIndex >= 0) {
+      const updated: UserProfile = {
+        ...users[existingIndex],
+        ...userData,
+        id: users[existingIndex].id,
+      };
+      users[existingIndex] = updated;
+      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+      localStorage.setItem(CURRENT_USER_KEY, updated.id);
+      return updated;
     }
 
     const newUser: UserProfile = {
@@ -110,7 +138,7 @@ class StorageService {
       email: userData.email,
       phone: userData.phone,
       bloodGroup: userData.bloodGroup || 'B+',
-      emergencyNotes: userData.emergencyNotes || 'No critical allergies',
+      emergencyNotes: userData.emergencyNotes || 'None',
       password: userData.password || 'password123',
       secretPhrase: userData.secretPhrase || 'Papa, laal wali chabi table pe rakhi hai',
       safePhrase: userData.safePhrase || 'Sab theek hai, main ghar pahunch gayi',
@@ -119,7 +147,7 @@ class StorageService {
       trustedContacts: userData.trustedContacts && userData.trustedContacts.length > 0
         ? userData.trustedContacts
         : [
-            { id: `cnt_${Date.now()}_1`, name: 'Family Emergency', phone: '+91 98XXX XXXXX', relation: 'Family' },
+            { id: `cnt_${Date.now()}_1`, name: 'Emergency Contact', phone: userData.phone, relation: 'Family' },
           ],
       privacyConsentGiven: true,
       createdAt: new Date().toISOString(),
