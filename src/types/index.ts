@@ -1,3 +1,5 @@
+import type { CellTowerData } from '../services/cellTowerService';
+
 export type LanguageCode = 'hi-IN' | 'mr-IN' | 'kn-IN' | 'ta-IN' | 'en-IN';
 
 export interface LanguageOption {
@@ -28,6 +30,7 @@ export interface RealLocation {
   timestamp: number;
   address: string;
   isRealGps: boolean;
+  cellTower?: CellTowerData;
 }
 
 export interface IncidentLog {
@@ -41,6 +44,7 @@ export interface IncidentLog {
   status: 'ACTIVE' | 'RESOLVED';
   deactivatedAt?: string;
   location: RealLocation;
+  cellTower?: CellTowerData;
   sha256Digest?: string;
   bsaCertificateId?: string;
   erssOfflinePayload?: string;

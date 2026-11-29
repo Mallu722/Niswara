@@ -16,6 +16,13 @@ export interface DispatchPayload {
     lat: number;
     lng: number;
     address: string;
+    cellTower?: {
+      cellId: number;
+      locationAreaCode: number;
+      carrierName: string;
+      distanceMeters: number;
+      towerName: string;
+    };
   };
   contactName: string;
   contactPhone: string;
@@ -72,11 +79,16 @@ class DispatchService {
     const cleanPhone = payload.contactPhone.replace(/\D/g, '');
     const phoneWithCountry = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
 
+    const towerInfo = payload.location.cellTower
+      ? `\n🗼 Last-Known Cell Tower: ${payload.location.cellTower.carrierName} [${payload.location.cellTower.towerName}] (CID: ${payload.location.cellTower.cellId}, LAC: ${payload.location.cellTower.locationAreaCode}) ~${payload.location.cellTower.distanceMeters}m away\n⚠️ Preserved if phone is powered off by kidnappers/attackers`
+      : '';
+
     const emergencyText =
       `🚨 NISWARA AUTOMATIC SOS ALERT 🚨\n\n` +
       `${payload.userName} needs IMMEDIATE help!\n\n` +
       `📍 Live Location: ${payload.location.address || `${payload.location.lat.toFixed(5)}, ${payload.location.lng.toFixed(5)}`}\n` +
       `🗺️ Live GPS: https://maps.google.com/?q=${payload.location.lat},${payload.location.lng}\n` +
+      towerInfo + `\n` +
       `🩸 ICE Blood Group: ${payload.bloodGroup || 'B+'}\n` +
       `⚡ Covert Trigger: "${payload.secretPhrase}"\n\n` +
       `Dispatched automatically via Niswara National Safety Gateway. Call 112 ERSS immediately!`;

@@ -144,16 +144,28 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
           if (match.status === 'TRIGGER') {
             triggerEmergency('VOICE_PHRASE', transcript, match.score);
 
-            // AUTOMATIC EVIDENCE RECORDING (Hands-Free):
-            // Start capturing ambient audio immediately for 4 seconds, then save to evidence clips
+            // AUTOMATIC 60-SECOND POST-TRIGGER AMBIENT AUDIO EVIDENCE (Zero-Touch):
+            // 1. Initial 5s burst for immediate dispatch
+            // 2. Full 60s continuous recording capturing conversations after trigger for police
             audioEngine.startVoiceRecording().then((recStarted) => {
               if (recStarted) {
                 setTimeout(async () => {
-                  const rec = await audioEngine.stopVoiceRecording();
-                  if (rec && onEvidenceRecorded) {
-                    onEvidenceRecorded(rec.blob, rec.durationSec, transcript);
+                  const quickRec = await audioEngine.stopVoiceRecording();
+                  if (quickRec && onEvidenceRecorded) {
+                    onEvidenceRecorded(quickRec.blob, quickRec.durationSec, `${transcript} (Trigger Moment)`);
                   }
-                }, 4000);
+
+                  // Continue recording for the full 60-second post-trigger threat stream
+                  const contStarted = await audioEngine.startVoiceRecording();
+                  if (contStarted) {
+                    setTimeout(async () => {
+                      const fullRec = await audioEngine.stopVoiceRecording();
+                      if (fullRec && onEvidenceRecorded) {
+                        onEvidenceRecorded(fullRec.blob, fullRec.durationSec, `Full 60s Ambient Threat Stream (${transcript})`);
+                      }
+                    }, 55000);
+                  }
+                }, 5000);
               }
             }).catch((e) => console.warn('Auto evidence audio error:', e));
 
@@ -918,6 +930,17 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                           <span className="text-rose-400 font-bold font-mono">({currentUser?.bloodGroup || 'B+'})</span>
                           <span className="text-slate-400 text-[9px] underline ml-0.5">Edit</span>
                         </button>
+
+                        {/* Statutory Privacy & Police Admissibility Disclaimer */}
+                        <div className="mt-2 p-2 rounded-xl bg-slate-900/90 border border-purple-500/30 text-[9px] text-slate-300 text-left leading-relaxed max-w-[260px] shadow-sm">
+                          <div className="flex items-center gap-1 font-bold text-rose-300 text-[9px] mb-0.5">
+                            <ShieldCheck className="w-3 h-3 text-rose-400 shrink-0" />
+                            <span>Privacy & Police Evidence Guarantee</span>
+                          </div>
+                          <span>
+                            Niswara does <strong>NOT</strong> record everyday chatter. Only <strong>AFTER</strong> you speak your secret phrase, a critical 60-second ambient audio recording begins automatically to preserve vital evidence for Police (112) and Court.
+                          </span>
+                        </div>
                       </div>
                     )}
                   </div>

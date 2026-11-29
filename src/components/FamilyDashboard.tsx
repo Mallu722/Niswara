@@ -341,6 +341,46 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                 </span>
               </div>
             </div>
+
+            {/* ANTI-PHONE SWITCH-OFF: Nearest Cellular Tower (BTS) Telemetry Card */}
+            {currentLocation.cellTower && (
+              <div className="mt-2.5 p-2.5 rounded-xl bg-gradient-to-r from-purple-950/40 via-slate-900/80 to-slate-900 border border-purple-500/30 text-xs">
+                <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-base">🗼</span>
+                    <span className="font-bold text-purple-200 text-[11px]">
+                      Nearest Cell Tower (Anti-Shutdown Protection)
+                    </span>
+                  </div>
+                  <span className="text-[9px] font-mono bg-purple-900/60 text-purple-300 border border-purple-700/50 px-1.5 py-0.2 rounded">
+                    LOCKED PING
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 text-[10px] font-mono mt-1 text-slate-300">
+                  <div className="bg-slate-950/60 p-1 rounded border border-slate-800/60">
+                    <span className="text-slate-500 block text-[9px]">CARRIER / TOWER</span>
+                    <span className="text-purple-300 font-semibold truncate block">
+                      {currentLocation.cellTower.carrierName.split(' ')[0]} ({currentLocation.cellTower.towerName})
+                    </span>
+                  </div>
+                  <div className="bg-slate-950/60 p-1 rounded border border-slate-800/60">
+                    <span className="text-slate-500 block text-[9px]">CELL ID & LAC</span>
+                    <span className="text-amber-300 font-semibold block">
+                      CID: {currentLocation.cellTower.cellId} | LAC: {currentLocation.cellTower.locationAreaCode}
+                    </span>
+                  </div>
+                  <div className="bg-slate-950/60 p-1 rounded border border-slate-800/60">
+                    <span className="text-slate-500 block text-[9px]">SEARCH RADIUS</span>
+                    <span className="text-emerald-400 font-semibold block">
+                      ~{currentLocation.cellTower.distanceMeters}m (Perimeter: 650m)
+                    </span>
+                  </div>
+                </div>
+                <p className="text-[9px] text-purple-200/80 mt-1.5 leading-tight">
+                  🔒 <strong>Kidnapping Safeguard:</strong> Even if kidnappers power off this device, police (ERSS 112) can immediately coordinate CDR tower dumps using this Cell ID to trace the route.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Live Audio Waveform & Rolling Evidence Clips with SHA-256 */}
@@ -376,6 +416,21 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                 );
               })}
             </div>
+
+            {/* 60s Post-Trigger Ambient Recording Status Ticker */}
+            {isEmergency && (
+              <div className="flex items-center justify-between p-2 rounded-xl bg-red-950/40 border border-red-500/40 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
+                  <span className="font-bold text-red-200 text-[11px]">
+                    Live 60s Threat Audio Buffer Active
+                  </span>
+                </div>
+                <span className="text-[10px] text-red-300/90 font-mono hidden sm:inline">
+                  Streaming ambient kidnapper/vehicle audio
+                </span>
+              </div>
+            )}
 
             {/* Rolling Evidence Clips List */}
             <div className="space-y-1.5 mt-1 max-h-[170px] overflow-y-auto pr-1">

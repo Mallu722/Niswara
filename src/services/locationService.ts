@@ -1,4 +1,5 @@
 import type { RealLocation } from '../types';
+import { fetchNearestCellTower } from './cellTowerService';
 
 type LocationCallback = (location: RealLocation) => void;
 type ErrorCallback = (error: string) => void;
@@ -18,6 +19,22 @@ class LocationService {
     timestamp: Date.now(),
     address: 'Shivaji Nagar, Pune, Maharashtra, India',
     isRealGps: false,
+    cellTower: {
+      cellId: 49204,
+      locationAreaCode: 14220,
+      mobileCountryCode: 404,
+      mobileNetworkCode: 861,
+      carrierName: 'Jio 5G / Airtel 4G (National TRAI BTS Node)',
+      towerName: 'BTS-PUN-CENTRAL-7281',
+      towerLat: 18.5232,
+      towerLng: 73.8595,
+      distanceMeters: 280,
+      azimuthDegrees: 122,
+      coverageRadiusMeters: 650,
+      timestamp: new Date().toISOString(),
+      status: 'ACTIVE_LOCK_BEFORE_SHUTDOWN',
+      note: 'Preserved under BSA 2023 Sec 63(4) for police search perimeter.',
+    },
   };
 
   /**
@@ -79,6 +96,7 @@ class LocationService {
         async (position) => {
           const { latitude, longitude, accuracy, speed, heading } = position.coords;
           const address = await this.reverseGeocode(latitude, longitude);
+          const cellTower = await fetchNearestCellTower(latitude, longitude);
 
           resolve({
             lat: latitude,
@@ -89,6 +107,7 @@ class LocationService {
             timestamp: position.timestamp,
             address,
             isRealGps: true,
+            cellTower,
           });
         },
         (error) => {
@@ -120,6 +139,7 @@ class LocationService {
       async (pos) => {
         const { latitude, longitude, accuracy, speed, heading } = pos.coords;
         const address = await this.reverseGeocode(latitude, longitude);
+        const cellTower = await fetchNearestCellTower(latitude, longitude);
 
         onLocation({
           lat: latitude,
@@ -130,6 +150,7 @@ class LocationService {
           timestamp: pos.timestamp,
           address,
           isRealGps: true,
+          cellTower,
         });
       },
       (err) => {

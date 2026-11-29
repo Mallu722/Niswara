@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { LanguageCode, UserProfile } from '../types';
 import { storageService } from '../services/storageService';
+import { apiClient } from '../services/apiClient';
 import { SUPPORTED_LANGUAGES } from '../utils/speechEngine';
 
 interface AuthModalProps {
@@ -42,25 +43,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthSuc
 
   if (!isOpen) return null;
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+
+    try {
+      const res = await apiClient.login(email || phone, password);
+      if (res && res.user) {
+        onAuthSuccess(res.user);
+        onClose();
+        return;
+      }
+    } catch {
+      // Fallback to local storage
+    }
 
     const user = storageService.login(email, password);
     if (user) {
       onAuthSuccess(user);
       onClose();
     } else {
-      setError('Account not found with this email. Please check details or create a new account.');
+      setError('Account not found with this email/phone. Please check details or create a new account.');
     }
   };
 
-  const handleSignUp = (e: React.FormEvent) => {
+  const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
-    if (!name.trim() || !email.trim() || !phone.trim()) {
-      setError('Please fill in your name, email, and phone number.');
+    if (!name.trim() || !phone.trim()) {
+      setError('Please fill in your name and emergency phone number.');
       return;
     }
 
@@ -69,9 +81,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthSuc
       return;
     }
 
-    const newUser = storageService.signUp({
+    const payload = {
       name: name.trim(),
-      email: email.trim(),
+      email: email.trim() || `${phone.trim()}@niswara.in`,
       phone: phone.trim(),
       bloodGroup: bloodGroup || 'B+',
       emergencyNotes: emergencyNotes || 'No critical drug allergies',
@@ -88,13 +100,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthSuc
           relation: 'Emergency Contact',
         },
       ],
-    });
+    };
 
+    try {
+      const res = await apiClient.register(payload);
+      if (res && res.user) {
+        onAuthSuccess(res.user);
+        onClose();
+        return;
+      }
+    } catch {
+      // Fallback to local storage
+    }
+
+    const newUser = storageService.signUp(payload);
     onAuthSuccess(newUser);
     onClose();
   };
 
-  const handleQuickDemoLogin = () => {
+  const handleQuickDemoLogin = async () => {
+    try {
+      const res = await apiClient.login('ananya@example.com', 'password123');
+      if (res && res.user) {
+        onAuthSuccess(res.user);
+        onClose();
+        return;
+      }
+    } catch {
+      // Fallback
+    }
+
     const demo = storageService.login('ananya.sharma@example.com', 'password123');
     if (demo) {
       onAuthSuccess(demo);

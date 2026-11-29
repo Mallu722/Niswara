@@ -19,6 +19,9 @@ export const RealGpsMap: React.FC<RealGpsMapProps> = ({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
   const accuracyCircleRef = useRef<L.Circle | null>(null);
+  const towerMarkerRef = useRef<L.Marker | null>(null);
+  const towerCircleRef = useRef<L.Circle | null>(null);
+  const towerLineRef = useRef<L.Polyline | null>(null);
 
   // Initialize Leaflet map
   useEffect(() => {
@@ -117,6 +120,61 @@ export const RealGpsMap: React.FC<RealGpsMapProps> = ({
         weight: 1.5,
       }).addTo(map);
     }
+
+    // Nearest Active Cell Tower (Anti-Phone Switch-Off Marker)
+    if (location.cellTower) {
+      const towerLatLng: L.LatLngExpression = [location.cellTower.towerLat, location.cellTower.towerLng];
+      const towerHtml = `
+        <div style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer;" title="Nearest Cellular Base Station (CID: ${location.cellTower.cellId})">
+          <div style="width: 28px; height: 28px; border-radius: 50%; background: #581C87; border: 2px solid #C084FC; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(0,0,0,0.6);">
+            <span style="font-size: 14px;">🗼</span>
+          </div>
+          <div style="background: rgba(15, 23, 42, 0.95); border: 1px solid #C084FC; color: #E9D5FF; font-size: 8px; font-weight: 700; padding: 1px 4px; border-radius: 4px; white-space: nowrap; margin-top: 1px;">
+            BTS Tower ${location.cellTower.distanceMeters}m
+          </div>
+        </div>
+      `;
+
+      const towerIcon = L.divIcon({
+        html: towerHtml,
+        className: 'niswara-tower-pin',
+        iconSize: [36, 36],
+        iconAnchor: [18, 18],
+      });
+
+      if (towerMarkerRef.current) {
+        towerMarkerRef.current.setLatLng(towerLatLng);
+        towerMarkerRef.current.setIcon(towerIcon);
+      } else {
+        towerMarkerRef.current = L.marker(towerLatLng, { icon: towerIcon }).addTo(map);
+      }
+
+      // Coverage sector circle (650m radius)
+      if (towerCircleRef.current) {
+        towerCircleRef.current.setLatLng(towerLatLng);
+      } else {
+        towerCircleRef.current = L.circle(towerLatLng, {
+          radius: location.cellTower.coverageRadiusMeters || 650,
+          color: '#A855F7',
+          fillColor: '#9333EA',
+          fillOpacity: 0.08,
+          weight: 1.2,
+          dashArray: '4, 4',
+        }).addTo(map);
+      }
+
+      // Dashed line from victim to tower
+      if (towerLineRef.current) {
+        towerLineRef.current.setLatLngs([latLng, towerLatLng]);
+      } else {
+        towerLineRef.current = L.polyline([latLng, towerLatLng], {
+          color: '#C084FC',
+          weight: 1.5,
+          dashArray: '3, 6',
+          opacity: 0.6,
+        }).addTo(map);
+      }
+    }
   }, [location, isEmergency]);
 
   return (
@@ -126,9 +184,17 @@ export const RealGpsMap: React.FC<RealGpsMapProps> = ({
 
       {/* Real Coordinates & Geocoded Address Bar */}
       <div className="absolute top-2 left-2 right-2 z-10 flex items-center justify-between pointer-events-none">
-        <div className="bg-slate-950/90 backdrop-blur-md border border-slate-800 rounded-lg px-2.5 py-1 text-[11px] text-slate-200 font-medium flex items-center gap-1.5 shadow-lg pointer-events-auto max-w-[80%] truncate">
-          <MapPin className={`w-3.5 h-3.5 shrink-0 ${isEmergency ? 'text-red-400' : 'text-emerald-400'}`} />
-          <span className="truncate">{location.address || `${location.lat.toFixed(4)}°, ${location.lng.toFixed(4)}°`}</span>
+        <div className="flex items-center gap-1.5 max-w-[85%]">
+          <div className="bg-slate-950/90 backdrop-blur-md border border-slate-800 rounded-lg px-2.5 py-1 text-[11px] text-slate-200 font-medium flex items-center gap-1.5 shadow-lg pointer-events-auto truncate">
+            <MapPin className={`w-3.5 h-3.5 shrink-0 ${isEmergency ? 'text-red-400' : 'text-emerald-400'}`} />
+            <span className="truncate">{location.address || `${location.lat.toFixed(4)}°, ${location.lng.toFixed(4)}°`}</span>
+          </div>
+
+          {location.cellTower && (
+            <div className="hidden sm:flex items-center gap-1 bg-purple-950/90 backdrop-blur-md border border-purple-500/50 text-purple-200 text-[10px] px-2 py-1 rounded-lg shadow-lg pointer-events-auto font-mono">
+              <span>🗼 BTS: {location.cellTower.cellId}</span>
+            </div>
+          )}
         </div>
 
         {onRefreshLocation && (

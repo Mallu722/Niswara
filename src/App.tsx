@@ -39,6 +39,7 @@ import { extractThreatKeywords } from './utils/phoneticMatcher';
 import { storageService } from './services/storageService';
 import { locationService } from './services/locationService';
 import { dispatchService, type DispatchReport } from './services/dispatchService';
+import { apiClient } from './services/apiClient';
 import {
   generateBsa63Certificate,
   formatErss112Packet,
@@ -90,8 +91,24 @@ export function App() {
     speed: 0,
     heading: null,
     timestamp: Date.now(),
-    address: 'Detecting live device GPS...',
+    address: 'Shivaji Nagar, Pune, Maharashtra, India',
     isRealGps: false,
+    cellTower: {
+      cellId: 49204,
+      locationAreaCode: 14220,
+      mobileCountryCode: 404,
+      mobileNetworkCode: 861,
+      carrierName: 'Jio 5G / Airtel 4G (National TRAI BTS Node)',
+      towerName: 'BTS-PUN-CENTRAL-7281',
+      towerLat: 18.5232,
+      towerLng: 73.8595,
+      distanceMeters: 280,
+      azimuthDegrees: 122,
+      coverageRadiusMeters: 650,
+      timestamp: new Date().toISOString(),
+      status: 'ACTIVE_LOCK_BEFORE_SHUTDOWN',
+      note: 'Preserved under BSA 2023 Sec 63(4) for police search perimeter.',
+    },
   });
 
   // User-specific Trusted Contacts
@@ -315,8 +332,10 @@ export function App() {
 
       const newClip: EvidenceClip = {
         id: `clip-${Date.now()}`,
-        title: `Evidence Clip #${evidenceClips.length + 1} (Live Mic)`,
-        duration: `0:${durationSec.toString().padStart(2, '0')}`,
+        title: durationSec >= 50
+          ? `Master 60s Ambient Threat Stream (Live Police Evidence)`
+          : `Evidence Clip #${evidenceClips.length + 1} (Live Mic)`,
+        duration: durationSec >= 60 ? '1:00' : `0:${durationSec.toString().padStart(2, '0')}`,
         time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
         timestamp: Date.now(),
         sha256Prefix: hashHex.substring(0, 12),
@@ -326,6 +345,14 @@ export function App() {
       };
 
       setEvidenceClips((prev) => [newClip, ...prev.slice(0, 9)]);
+
+      // Upload to backend server for forensic preservation
+      apiClient.uploadEvidenceAudio(blob, {
+        incidentId: incidentLogs[0]?.id || `INC-${Date.now()}`,
+        userId: currentUser?.id || 'guest',
+        transcriptSnippet: snippet,
+        durationSec,
+      }).catch((err) => console.warn('Audio upload warning:', err));
     } catch (e) {
       console.warn('Evidence hash error:', e);
     }

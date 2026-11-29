@@ -54,6 +54,18 @@ class StorageService {
     return users.find((u) => u.id === userId) || null;
   }
 
+  saveCurrentUser(user: UserProfile): void {
+    const users = this.getUsers();
+    const idx = users.findIndex((u) => u.id === user.id);
+    if (idx >= 0) {
+      users[idx] = user;
+    } else {
+      users.push(user);
+    }
+    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+    localStorage.setItem(CURRENT_USER_KEY, user.id);
+  }
+
   login(email: string, password?: string): UserProfile | null {
     const users = this.getUsers();
     const user = users.find(
