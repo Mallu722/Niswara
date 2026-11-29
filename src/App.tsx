@@ -2,13 +2,16 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import confetti from 'canvas-confetti';
 import {
   Shield,
-  Sparkles,
   Heart,
   GitBranch,
   ExternalLink,
   User,
   ShieldCheck,
   FileCheck2,
+  Smartphone,
+  LayoutGrid,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 import type {
   EvidenceClip,
@@ -38,6 +41,7 @@ import { storageService } from './services/storageService';
 import { locationService } from './services/locationService';
 import { dispatchService, type DispatchReport } from './services/dispatchService';
 import { apiClient } from './services/apiClient';
+import { fcmService } from './services/fcmService';
 import {
   generateBsa63Certificate,
   formatErss112Packet,
@@ -53,6 +57,17 @@ export function App() {
   const [isBsaModalOpen, setIsBsaModalOpen] = useState(false);
   const [isTourModalOpen, setIsTourModalOpen] = useState(false);
   const [isIceQrModalOpen, setIsIceQrModalOpen] = useState(false);
+  const [theme, setTheme] = useState<'NIGHT_OLED' | 'DARK_MIDNIGHT'>(() => {
+    return (localStorage.getItem('niswara_theme') as 'NIGHT_OLED' | 'DARK_MIDNIGHT') || 'NIGHT_OLED';
+  });
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => {
+      const next = prev === 'NIGHT_OLED' ? 'DARK_MIDNIGHT' : 'NIGHT_OLED';
+      localStorage.setItem('niswara_theme', next);
+      return next;
+    });
+  };
   const [activeDispatchAlert, setActiveDispatchAlert] = useState<{
     waUrl: string;
     smsUrl: string;
@@ -65,7 +80,8 @@ export function App() {
   const [previewCert, setPreviewCert] = useState<Bsa63Certificate | null>(null);
   const [previewErss, setPreviewErss] = useState<Erss112DispatchPacket | null>(null);
 
-  // Shield & Alert States
+  // Shield, Alert & View Modes
+  const [activeView, setActiveView] = useState<'SPLIT' | 'PHONE' | 'FAMILY'>('SPLIT');
   const [shieldState, setShieldState] = useState<ShieldState>('ARMED_CAMOUFLAGE');
   const [selectedLanguage, setSelectedLanguage] = useState<LanguageCode>(currentUser?.language || 'hi-IN');
   const [secretPhrase, setSecretPhrase] = useState(
@@ -76,10 +92,11 @@ export function App() {
   );
   const [safePin, setSafePin] = useState(currentUser?.safePin || '1234');
 
-  // Audio & Noise State
+  // Audio, Noise & 30s Recording Countdown State
   const [currentDb, setCurrentDb] = useState(42);
   const [isTrafficNoiseOn, setIsTrafficNoiseOn] = useState(false);
   const [preBufferCountdown, setPreBufferCountdown] = useState(15);
+  const [recordingCountdown, setRecordingCountdown] = useState<number | null>(null);
 
   // Real Geolocation State
   const [currentLocation, setCurrentLocation] = useState<RealLocation>({
@@ -184,6 +201,20 @@ export function App() {
       setCurrentLocation(loc);
     });
   };
+
+  // Listen for real-time Firebase Push Notifications while tab is active
+  useEffect(() => {
+    const unsubscribe = fcmService.onForegroundMessage((payload) => {
+      console.log('[FCM] Foreground Emergency Alert received:', payload);
+      if (payload.notification?.title) {
+        // Highlight emergency alert on the screen
+        alert(`${payload.notification.title}\n\n${payload.notification.body}`);
+      }
+    });
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, []);
 
   // Start live microphone decibel monitoring on mount
   useEffect(() => {
@@ -330,8 +361,8 @@ export function App() {
 
       const newClip: EvidenceClip = {
         id: `clip-${Date.now()}`,
-        title: durationSec >= 50
-          ? `Master 60s Ambient Threat Stream (Live Police Evidence)`
+        title: durationSec >= 25
+          ? `30s Ambient Post-Trigger Audio (Auto-Dispatched to Parents)`
           : `Evidence Clip #${evidenceClips.length + 1} (Live Mic)`,
         duration: durationSec >= 60 ? '1:00' : `0:${durationSec.toString().padStart(2, '0')}`,
         time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
@@ -351,6 +382,52 @@ export function App() {
         transcriptSnippet: snippet,
         durationSec,
       }).catch((err) => console.warn('Audio upload warning:', err));
+
+      // AUTOMATICALLY DISPATCH 30-SECOND AUDIO EVIDENCE TO PARENTS' NUMBERS
+      const firstContact = currentUser?.trustedContacts?.[0];
+      if (firstContact?.phone) {
+        dispatchService.autoDispatchEmergency({
+          userName: currentUser?.name || 'Citizen',
+          userPhone: currentUser?.phone || '+91 98XXX XXXXX',
+          bloodGroup: currentUser?.bloodGroup || 'B+',
+          secretPhrase: `[30-SECOND AMBIENT AUDIO ATTACHED] Forensic SHA-256: ${hashHex.substring(0, 12)}... Spoken: "${snippet || 'Ambient conversation recorded'}"`,
+          triggerSource: 'VOICE_PHRASE',
+          location: {
+            lat: currentLocation.lat,
+            lng: currentLocation.lng,
+            address: currentLocation.address,
+          },
+          contactName: firstContact.name || 'Parents / Emergency Contact',
+          contactPhone: firstContact.phone,
+          timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
+        }).then((report) => {
+          setLatestDispatchReport(report);
+        });
+
+        // FCM Push to Parents' phone with 30s Audio Alert
+        fcmService.sendEmergencyAlert({
+          userName: currentUser?.name || 'Protected Citizen',
+          userPhone: currentUser?.phone || '+91 98XXX XXXXX',
+          triggerText: `🎙️ 30s Ambient Audio Evidence Captured & Preserved (SHA-256: ${hashHex.substring(0, 12)}): "${snippet || 'Ambient conversation'}"`,
+          location: currentLocation,
+          cellTower: currentLocation.cellTower,
+        });
+
+        const rawPhone = firstContact.phone.replace(/\D/g, '');
+        const phoneForWa = rawPhone.startsWith('91') ? rawPhone : `91${rawPhone}`;
+        const emergencyMsg = encodeURIComponent(
+          `🚨 NISWARA 30-SECOND AMBIENT AUDIO SOS 🚨\n\n${currentUser?.name || 'Protected User'} needs URGENT help!\n\n🎙️ 30s Ambient Audio Evidence Recorded & Preserved\n🛡️ Forensic SHA-256: ${hashHex.substring(0, 16)}...\n⚡ Spoken: "${snippet || 'Ambient conversation recorded'}"\n📍 Location: ${currentLocation.address || `${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}`}\n🗺️ Live Maps: https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}\n🩸 Blood Group: ${currentUser?.bloodGroup || 'B+'}\n\nCall 112 ERSS immediately! — Niswara Safety System`
+        );
+        const waUrl = `https://wa.me/${phoneForWa}?text=${emergencyMsg}`;
+        const smsUrl = `sms:${firstContact.phone}?body=${emergencyMsg}`;
+
+        setActiveDispatchAlert({
+          waUrl,
+          smsUrl,
+          contactName: firstContact.name || 'Parents / Emergency Contact',
+          phone: firstContact.phone,
+        });
+      }
     } catch (e) {
       console.warn('Evidence hash error:', e);
     }
@@ -434,7 +511,9 @@ export function App() {
     if (shieldState === 'EMERGENCY_TRIGGERED') return;
 
     setShieldState('EMERGENCY_TRIGGERED');
-    audioEngine.playResponderAlertChime();
+    setActiveView((prev) => (prev === 'PHONE' ? 'FAMILY' : prev));
+    // NOTE: Audio chimes are completely muted to protect the victim from kidnappers/attackers.
+    // Silent haptic vibration confirms trigger secretly without making any sound.
 
     // Vibration API: haptic feedback so victim feels confirmation silently
     if ('vibrate' in navigator) {
@@ -479,6 +558,15 @@ export function App() {
         smsUrl,
         contactName: firstContact.name || 'Parents / Family Responder',
         phone: firstContact.phone,
+      });
+
+      // 3. Automated Firebase Cloud Messaging (FCM) Push to all registered family devices
+      fcmService.sendEmergencyAlert({
+        userName: currentUser?.name || 'Protected Citizen',
+        userPhone: currentUser?.phone || '+91 98XXX XXXXX',
+        triggerText: text || secretPhrase,
+        location: currentLocation,
+        cellTower: currentLocation.cellTower,
       });
     }
 
@@ -563,11 +651,22 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#0B0F19] text-gray-100 selection:bg-emerald-500/30 selection:text-emerald-300">
+    <div
+      className={`min-h-screen flex flex-col transition-colors duration-500 ${
+        theme === 'NIGHT_OLED'
+          ? 'bg-[#030408] text-slate-100 selection:bg-rose-500/30 selection:text-rose-200'
+          : 'bg-[#0B0F19] text-gray-100 selection:bg-purple-500/30 selection:text-purple-200'
+      }`}
+    >
       {/* Top Navigation Bar with User Profile */}
       <Navbar
         onLaunchStealth={() => {
+          setActiveView('SPLIT');
           setShieldState('ARMED_CAMOUFLAGE');
+          scrollToSimulator();
+        }}
+        onSelectFamilyDashboard={() => {
+          setActiveView('FAMILY');
           scrollToSimulator();
         }}
         isArmed={shieldState !== 'DISARMED'}
@@ -576,6 +675,9 @@ export function App() {
         onLogout={handleLogout}
         onOpenTour={() => setIsTourModalOpen(true)}
         onOpenIceQr={() => setIsIceQrModalOpen(true)}
+        onOpenDpdp={() => setIsDpdpModalOpen(true)}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
       />
 
       {/* 100% AUTOMATIC HANDS-FREE EMERGENCY DISPATCH BANNER */}
@@ -669,23 +771,124 @@ export function App() {
 
         {/* Section 2: Core Interactive Split-Screen Simulator */}
         <section id="try-live" className="py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
-          <div className="text-center max-w-3xl mx-auto mb-8">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-2">
-              <Sparkles className="w-3.5 h-3.5" />
-              Real-World Platform & Live Telemetry
-            </div>
+          <div className="text-center max-w-2xl mx-auto mb-8">
             <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
-              {currentUser ? `${currentUser.name}’s Safety Command Hub` : 'Live Personal Safety Command Hub'}
+              {currentUser ? `${currentUser.name}’s Safety Shield` : 'Live Safety Shield'}
             </h2>
             <p className="mt-2 text-xs sm:text-sm text-slate-400">
-              Real device microphone speech-to-text, real device GPS geocoding, and BSA Section 63(4) SHA-256 evidence integrity.
+              Speak your secret phrase or tap below to test emergency dispatch.
             </p>
           </div>
 
+          {/* VIEW SWITCHER BAR */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-8 bg-slate-900/80 p-2.5 rounded-3xl border border-slate-800 shadow-2xl backdrop-blur-md">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse"></span>
+              <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+                Select View:
+              </span>
+            </div>
+
+            <div className="inline-flex p-1 rounded-2xl bg-slate-950/90 border border-slate-800/80 shadow-inner gap-1">
+              <button
+                type="button"
+                onClick={() => setActiveView('PHONE')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+                  activeView === 'PHONE'
+                    ? 'bg-gradient-to-r from-rose-600 to-pink-600 text-white shadow-lg shadow-rose-950/60 scale-[1.02]'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+                }`}
+              >
+                <Smartphone className="w-4 h-4 text-rose-300" />
+                <span>📱 Phone Guard (Victim)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveView('FAMILY')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer relative ${
+                  activeView === 'FAMILY'
+                    ? 'bg-gradient-to-r from-purple-600 via-indigo-600 to-rose-600 text-white shadow-lg shadow-purple-950/60 scale-[1.02]'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800/50'
+                }`}
+              >
+                <Shield className="w-4 h-4 text-purple-300" />
+                <span>🛡️ Family Dashboard (Live GPS & Audio)</span>
+                {evidenceClips.length > 0 && (
+                  <span className="ml-1 px-1.5 py-0.5 rounded-full bg-emerald-500 text-[10px] text-white font-extrabold animate-pulse">
+                    {evidenceClips.length} Clips
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveView('SPLIT')}
+                className={`hidden md:flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+                  activeView === 'SPLIT'
+                    ? 'bg-gradient-to-r from-slate-700 to-slate-800 text-white shadow-md scale-[1.02]'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+                }`}
+              >
+                <LayoutGrid className="w-4 h-4 text-slate-300" />
+                <span>⊞ Split View (Both)</span>
+              </button>
+            </div>
+          </div>
+
           {/* SPLIT-SCREEN CONTAINER */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* LEFT PANEL: User Mobile Simulator (5 cols) */}
-            <div className="lg:col-span-5 w-full flex justify-center">
+          {activeView === 'SPLIT' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              {/* LEFT PANEL: User Mobile Simulator (5 cols) */}
+              <div className="lg:col-span-5 w-full flex justify-center">
+                <PhoneSimulator
+                  shieldState={shieldState}
+                  setShieldState={setShieldState}
+                  currentUser={currentUser}
+                  onUpdateUser={handleUpdateUser}
+                  selectedLanguage={selectedLanguage}
+                  setSelectedLanguage={setSelectedLanguage}
+                  secretPhrase={secretPhrase}
+                  setSecretPhrase={setSecretPhrase}
+                  safePhrase={safePhrase}
+                  setSafePhrase={setSafePhrase}
+                  safePin={safePin}
+                  setSafePin={setSafePin}
+                  trustedContacts={trustedContacts}
+                  currentDb={currentDb}
+                  isTrafficNoiseOn={isTrafficNoiseOn}
+                  setIsTrafficNoiseOn={setIsTrafficNoiseOn}
+                  preBufferCountdown={preBufferCountdown}
+                  triggerEmergency={triggerEmergency}
+                  resolveEmergency={resolveEmergency}
+                  onTranscriptRecorded={handleTranscriptRecorded}
+                  onEvidenceRecorded={handleEvidenceRecorded}
+                  recordingCountdown={recordingCountdown}
+                  onRecordingCountdown={setRecordingCountdown}
+                />
+              </div>
+
+              {/* RIGHT PANEL: Live Family Responder Command Dashboard (7 cols) */}
+              <div className="lg:col-span-7 w-full">
+                <FamilyDashboard
+                  shieldState={shieldState}
+                  currentUser={currentUser}
+                  currentLocation={currentLocation}
+                  incidentLogs={incidentLogs}
+                  transcripts={transcripts}
+                  evidenceClips={evidenceClips}
+                  trustedContacts={trustedContacts}
+                  latestDispatchReport={latestDispatchReport}
+                  recordingCountdown={recordingCountdown}
+                  onAcknowledgeRescue={handleAcknowledgeRescue}
+                  onRefreshLocation={handleRefreshLocation}
+                />
+              </div>
+            </div>
+          )}
+
+          {activeView === 'PHONE' && (
+            <div className="max-w-md mx-auto w-full flex flex-col items-center">
               <PhoneSimulator
                 shieldState={shieldState}
                 setShieldState={setShieldState}
@@ -708,25 +911,55 @@ export function App() {
                 resolveEmergency={resolveEmergency}
                 onTranscriptRecorded={handleTranscriptRecorded}
                 onEvidenceRecorded={handleEvidenceRecorded}
+                recordingCountdown={recordingCountdown}
+                onRecordingCountdown={setRecordingCountdown}
               />
+              <button
+                type="button"
+                onClick={() => setActiveView('FAMILY')}
+                className="mt-6 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-purple-900/60 to-indigo-900/60 hover:from-purple-800/80 hover:to-indigo-800/80 border border-purple-500/40 text-purple-200 text-xs font-bold transition flex items-center gap-2 cursor-pointer shadow-lg hover:scale-105"
+              >
+                <Shield className="w-4 h-4 text-purple-300" />
+                <span>Open Family Responder Dashboard (Live GPS & Audio) →</span>
+              </button>
             </div>
+          )}
 
-            {/* RIGHT PANEL: Live Family Responder Command Dashboard (7 cols) */}
-            <div className="lg:col-span-7 w-full">
-              <FamilyDashboard
-                shieldState={shieldState}
-                currentUser={currentUser}
-                currentLocation={currentLocation}
-                incidentLogs={incidentLogs}
-                transcripts={transcripts}
-                evidenceClips={evidenceClips}
-                trustedContacts={trustedContacts}
-                latestDispatchReport={latestDispatchReport}
-                onAcknowledgeRescue={handleAcknowledgeRescue}
-                onRefreshLocation={handleRefreshLocation}
-              />
+          {activeView === 'FAMILY' && (
+            <div className="max-w-6xl mx-auto w-full flex flex-col items-center">
+              <div className="w-full flex items-center justify-between mb-4 px-2">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-purple-400" />
+                  <span className="font-extrabold text-sm sm:text-base text-white">
+                    Family &amp; Police Responder Command Center
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('PHONE')}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer hover:text-white"
+                >
+                  <Smartphone className="w-3.5 h-3.5 text-rose-400" />
+                  <span>Switch to Phone Guard View</span>
+                </button>
+              </div>
+              <div className="w-full">
+                <FamilyDashboard
+                  shieldState={shieldState}
+                  currentUser={currentUser}
+                  currentLocation={currentLocation}
+                  incidentLogs={incidentLogs}
+                  transcripts={transcripts}
+                  evidenceClips={evidenceClips}
+                  trustedContacts={trustedContacts}
+                  latestDispatchReport={latestDispatchReport}
+                  recordingCountdown={recordingCountdown}
+                  onAcknowledgeRescue={handleAcknowledgeRescue}
+                  onRefreshLocation={handleRefreshLocation}
+                />
+              </div>
             </div>
-          </div>
+          )}
         </section>
 
         {/* Section 2: How It Works Engineering Pipeline */}
@@ -787,6 +1020,27 @@ export function App() {
           </div>
         </div>
       </footer>
+
+      {/* FLOATING SMOOTH SCROLL DOCK */}
+      <div className="fixed bottom-6 right-6 z-40 flex flex-col gap-2 items-end">
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="p-3 rounded-2xl bg-slate-900/90 hover:bg-rose-600 border border-slate-700/80 text-white shadow-2xl backdrop-blur-xl hover:scale-110 active:scale-95 transition-all duration-300 cursor-pointer group"
+          title="Smooth Scroll to Top"
+        >
+          <ChevronUp className="w-4 h-4 group-hover:-translate-y-0.5 transition-transform" />
+        </button>
+        <button
+          type="button"
+          onClick={scrollToSimulator}
+          className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-rose-600 to-purple-600 hover:from-rose-500 hover:to-purple-500 text-white text-xs font-bold shadow-2xl backdrop-blur-xl hover:scale-105 active:scale-95 transition-all duration-300 flex items-center gap-2 cursor-pointer border border-white/20"
+          title="Smooth Scroll to Live Shield & Family Dashboard"
+        >
+          <ChevronDown className="w-3.5 h-3.5 animate-bounce" />
+          <span>Scroll to Shield</span>
+        </button>
+      </div>
 
       {/* AUTHENTICATION MODAL (LOGIN / SIGNUP) */}
       <AuthModal

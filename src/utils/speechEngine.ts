@@ -74,22 +74,25 @@ class SpeechEngine {
     };
 
     this.recognition.onresult = (event: any) => {
-      let interimTranscript = '';
-      let finalTranscript = '';
+      let accumulatedFinal = '';
+      let currentInterim = '';
 
-      for (let i = event.resultIndex; i < event.results.length; ++i) {
+      // Look back through all recent results up to 8 entries so pauses between words don't lose previous words
+      const startIdx = Math.max(0, event.results.length - 8);
+      for (let i = startIdx; i < event.results.length; ++i) {
         const item = event.results[i];
-        const text = item[0].transcript;
-        if (item.isFinal) {
-          finalTranscript += text;
-        } else {
-          interimTranscript += text;
+        if (item && item[0] && item[0].transcript) {
+          if (item.isFinal) {
+            accumulatedFinal += ' ' + item[0].transcript;
+          } else {
+            currentInterim += ' ' + item[0].transcript;
+          }
         }
       }
 
-      const activeText = (finalTranscript || interimTranscript).trim();
+      const activeText = (accumulatedFinal + ' ' + currentInterim).trim();
       if (activeText && this.onTranscript) {
-        this.onTranscript(activeText, Boolean(finalTranscript));
+        this.onTranscript(activeText, Boolean(accumulatedFinal && !currentInterim));
       }
     };
 
@@ -168,6 +171,20 @@ class SpeechEngine {
 
   getIsListening(): boolean {
     return this.isListening;
+  }
+
+  async requestMicPermission(): Promise<boolean> {
+    try {
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((t) => t.stop());
+        return true;
+      }
+      return false;
+    } catch (e) {
+      console.warn('Microphone permission request error:', e);
+      return false;
+    }
   }
 
   /**

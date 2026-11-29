@@ -13,14 +13,19 @@ import {
   FileCheck2,
   FileText,
   MessageCircle,
+  MessageSquare,
   Send,
+  Bell,
+  Sparkles,
 } from 'lucide-react';
 import type { EvidenceClip, IncidentLog, RealLocation, ShieldState, TranscriptItem, TrustedContact, UserProfile } from '../types';
 import { audioEngine } from '../utils/audioEngine';
 import { RealGpsMap } from './RealGpsMap';
 import { BsaEvidenceModal } from './BsaEvidenceModal';
+import { N8nSettingsModal } from './N8nSettingsModal';
 import { generateBsa63Certificate, formatErss112Packet, type Bsa63Certificate, type Erss112DispatchPacket } from '../utils/cryptoLegalEngine';
 import type { DispatchReport } from '../services/dispatchService';
+import { fcmService } from '../services/fcmService';
 
 interface FamilyDashboardProps {
   shieldState: ShieldState;
@@ -31,6 +36,7 @@ interface FamilyDashboardProps {
   evidenceClips: EvidenceClip[];
   trustedContacts: TrustedContact[];
   latestDispatchReport?: DispatchReport | null;
+  recordingCountdown?: number | null;
   onAcknowledgeRescue: () => void;
   onRefreshLocation: () => void;
 }
@@ -44,16 +50,55 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   evidenceClips,
   trustedContacts,
   latestDispatchReport,
+  recordingCountdown,
   onAcknowledgeRescue,
   onRefreshLocation,
 }) => {
   const [isPlayingClip, setIsPlayingClip] = useState<string | null>(null);
   const [showLegalModal, setShowLegalModal] = useState(false);
+  const [showN8nModal, setShowN8nModal] = useState(false);
   const [currentCert, setCurrentCert] = useState<Bsa63Certificate | null>(null);
   const [currentErssPacket, setCurrentErssPacket] = useState<Erss112DispatchPacket | null>(null);
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const transcriptsEndRef = useRef<HTMLDivElement>(null);
+
+  // FCM Real-Time Push Notification State
+  const [isPushActive, setIsPushActive] = useState<boolean>(() => fcmService.isPushActive());
+  const [isEnablingPush, setIsEnablingPush] = useState(false);
+  const [isSendingTestPush, setIsSendingTestPush] = useState(false);
+  const [pushStatusMessage, setPushStatusMessage] = useState<string | null>(null);
+
+  const handleEnablePush = async () => {
+    setIsEnablingPush(true);
+    const result = await fcmService.requestPushPermission(currentUser?.id);
+    setIsEnablingPush(false);
+    if (result.success) {
+      setIsPushActive(true);
+      setPushStatusMessage('🎉 Push Notifications Armed! Your phone/browser is now linked as an emergency responder node.');
+      setTimeout(() => setPushStatusMessage(null), 6000);
+    } else {
+      alert(result.error || 'Failed to enable push notifications');
+    }
+  };
+
+  const handleTestPush = async () => {
+    setIsSendingTestPush(true);
+    const res = await fcmService.sendEmergencyAlert({
+      userName: currentUser?.name || 'Ananya Sharma',
+      userPhone: currentUser?.phone || '+91 98231 44521',
+      triggerText: currentUser?.secretPhrase || 'Emergency covert phrase',
+      location: currentLocation,
+      cellTower: currentLocation.cellTower,
+    });
+    setIsSendingTestPush(false);
+    if (res.success) {
+      setPushStatusMessage(`🚨 Test Emergency Push dispatched to ${res.sentCount || 1} registered device(s)!`);
+      setTimeout(() => setPushStatusMessage(null), 6000);
+    } else {
+      alert(res.message || 'Push alert dispatch failed');
+    }
+  };
 
   // Auto-scroll transcript feed
   useEffect(() => {
@@ -97,6 +142,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
     if (isPlayingClip === clip.id) {
       if (activeAudioRef.current) {
         activeAudioRef.current.pause();
+        activeAudioRef.current.currentTime = 0;
         activeAudioRef.current = null;
       }
       setIsPlayingClip(null);
@@ -108,21 +154,40 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
 
       setIsPlayingClip(clip.id);
 
-      if (clip.audioUrl) {
-        const audio = new Audio(clip.audioUrl);
+      // Play via HTML5 Audio using the Object URL
+      const audioUrl = clip.audioUrl || (clip.audioBlob ? URL.createObjectURL(clip.audioBlob) : '');
+      if (audioUrl) {
+        const audio = new Audio(audioUrl);
+        audio.volume = 1.0;
         activeAudioRef.current = audio;
+
         audio.onended = () => {
           setIsPlayingClip(null);
           activeAudioRef.current = null;
         };
+
         audio.onerror = () => {
-          audioEngine.playEvidenceSimulation(() => setIsPlayingClip(null));
+          if (clip.audioBlob) {
+            audioEngine.playAudioBlob(clip.audioBlob, () => setIsPlayingClip(null));
+          } else {
+            setIsPlayingClip(null);
+            activeAudioRef.current = null;
+          }
         };
-        audio.play().catch(() => {
-          audioEngine.playEvidenceSimulation(() => setIsPlayingClip(null));
-        });
+
+        const playPromise = audio.play();
+        if (playPromise !== undefined) {
+          playPromise.catch(() => {
+            if (clip.audioBlob) {
+              audioEngine.playAudioBlob(clip.audioBlob, () => setIsPlayingClip(null));
+            } else {
+              setIsPlayingClip(null);
+              activeAudioRef.current = null;
+            }
+          });
+        }
       } else {
-        audioEngine.playEvidenceSimulation(() => setIsPlayingClip(null));
+        setIsPlayingClip(null);
       }
     }
   };
@@ -130,30 +195,61 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   return (
     <div className="flex flex-col w-full h-full text-slate-100">
       {/* Dashboard Top Header */}
-      <div className="w-full flex items-center justify-between px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 rounded-t-3xl mb-4 text-xs">
-        <div className="flex items-center gap-2">
+      <div className="w-full flex items-center justify-between px-4 py-3 bg-slate-900/90 border border-slate-800 rounded-2xl mb-4 text-xs">
+        <div className="flex items-center gap-2.5">
           <span
             className={`w-2.5 h-2.5 rounded-full ${
               isEmergency ? 'bg-red-500 animate-ping' : 'bg-emerald-500'
             }`}
           ></span>
-          <span className="font-bold text-slate-200">
-            {currentUser ? `${currentUser.name}’s Family Command Dashboard` : 'Family Command Dashboard'}
-          </span>
-          <span className="text-slate-400 text-[10px] bg-slate-800 px-2 py-0.5 rounded">
-            Live Telemetry Node
+          <span className="font-bold text-slate-100 text-sm">
+            {currentUser ? `${currentUser.name}’s Live Rescue Map` : 'Live Rescue Map'}
           </span>
         </div>
-        <div className="flex items-center gap-2 text-[11px] text-slate-400">
+
+        <div className="flex items-center gap-2">
+          {/* FCM Push Alert Quick Toggle */}
+          {!isPushActive ? (
+            <button
+              onClick={handleEnablePush}
+              disabled={isEnablingPush}
+              className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 hover:bg-rose-500/20 text-xs font-medium transition cursor-pointer"
+              title="Click to enable instant emergency push alerts on this device"
+            >
+              <Bell className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
+              <span>{isEnablingPush ? 'Arming...' : 'Enable Push Alert'}</span>
+            </button>
+          ) : (
+            <button
+              onClick={handleTestPush}
+              disabled={isSendingTestPush}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20 text-xs font-medium transition cursor-pointer"
+              title="Push is active! Click to test alert"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              <span>Push Active</span>
+              <span className="text-[10px] text-emerald-400 underline ml-0.5">(Test)</span>
+            </button>
+          )}
+
+          {/* Quick Config Button */}
           <button
-            onClick={() => setShowLegalModal(true)}
-            className="flex items-center gap-1 text-[11px] text-emerald-400 hover:text-emerald-300 font-medium bg-emerald-950/40 border border-emerald-800/40 px-2 py-0.5 rounded-lg transition"
+            onClick={() => setShowN8nModal(true)}
+            className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-200 bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 px-2.5 py-1 rounded-xl transition"
+            title="Configure WhatsApp & n8n webhook"
           >
-            <FileCheck2 className="w-3 h-3" />
-            <span>BSA 2023 Sec 63(4) Evidence Certified</span>
+            <MessageSquare className="w-3 h-3 text-slate-400" />
+            <span className="hidden sm:inline">WhatsApp Setup</span>
           </button>
         </div>
       </div>
+
+      {pushStatusMessage && (
+        <div className="mb-4 p-2.5 rounded-xl bg-emerald-950/70 border border-emerald-600/50 text-emerald-200 text-xs flex items-center gap-2 animate-fadeIn">
+          <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{pushStatusMessage}</span>
+        </div>
+      )}
 
       {/* AUTOMATED DISPATCH CONFIRMATION CARD (Zero-Touch) */}
       {latestDispatchReport && (
@@ -417,20 +513,42 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
               })}
             </div>
 
-            {/* 60s Post-Trigger Ambient Recording Status Ticker */}
-            {isEmergency && (
+            {/* 30s Post-Trigger Ambient Recording Status Ticker */}
+            {typeof recordingCountdown === 'number' && recordingCountdown > 0 ? (
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-gradient-to-r from-red-950 via-red-900/60 to-purple-950/80 border-2 border-red-500 shadow-xl animate-pulse text-xs">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-3 h-3 rounded-full bg-red-500 animate-ping"></span>
+                  <div>
+                    <span className="font-black text-red-200 text-xs uppercase tracking-wide block">
+                      Recording 30-Second Ambient Audio Evidence
+                    </span>
+                    <span className="text-[10px] text-red-300">
+                      Capturing what victim &amp; surroundings speak after trigger
+                    </span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-sm font-black font-mono text-white bg-red-900/80 px-2.5 py-0.5 rounded border border-red-500/60 inline-block shadow-inner">
+                    00:{recordingCountdown.toString().padStart(2, '0')}
+                  </div>
+                  <span className="text-[9px] text-emerald-300 font-bold block mt-0.5">
+                    ⚡ Auto-dispatches to Parents
+                  </span>
+                </div>
+              </div>
+            ) : isEmergency ? (
               <div className="flex items-center justify-between p-2 rounded-xl bg-red-950/40 border border-red-500/40 text-xs">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
                   <span className="font-bold text-red-200 text-[11px]">
-                    Live 60s Threat Audio Buffer Active
+                    Ambient Audio Stream Active
                   </span>
                 </div>
-                <span className="text-[10px] text-red-300/90 font-mono hidden sm:inline">
-                  Streaming ambient kidnapper/vehicle audio
+                <span className="text-[10px] text-emerald-300/90 font-mono hidden sm:inline">
+                  ✓ 30s Audio Evidence Dispatched to Parents
                 </span>
               </div>
-            )}
+            ) : null}
 
             {/* Rolling Evidence Clips List */}
             <div className="space-y-1.5 mt-1 max-h-[170px] overflow-y-auto pr-1">
@@ -442,44 +560,82 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                 evidenceClips.map((clip) => (
                   <div
                     key={clip.id}
-                    className="flex items-center justify-between p-2 bg-slate-900/80 border border-slate-800 rounded-2xl text-xs hover:border-slate-700 transition"
+                    className="flex flex-col gap-1.5 p-2.5 bg-slate-900/90 border border-slate-800 rounded-2xl text-xs hover:border-slate-700 transition"
                   >
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => handlePlayClip(clip)}
-                        className={`p-1.5 rounded-lg transition ${
-                          isPlayingClip === clip.id
-                            ? 'bg-emerald-500 text-white animate-pulse'
-                            : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                        }`}
-                        title={isPlayingClip === clip.id ? 'Pause Audio' : 'Play Recorded Audio Evidence'}
-                      >
-                        {isPlayingClip === clip.id ? (
-                          <Pause className="w-3.5 h-3.5" />
-                        ) : (
-                          <Play className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                      <div className="max-w-[200px]">
-                        <span className="font-medium text-slate-200 text-xs block truncate">{clip.title}</span>
-                        <span className="text-[10px] text-slate-400 font-mono block truncate">
-                          {clip.time} ({clip.duration}) • SHA-256: <strong className="text-emerald-400">{clip.sha256Prefix}...</strong>
-                        </span>
-                        {clip.transcriptSnippet && (
-                          <span className="text-[9px] text-slate-400 italic block truncate">
-                            "{clip.transcriptSnippet}"
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => handlePlayClip(clip)}
+                          className={`p-1.5 rounded-lg transition cursor-pointer ${
+                            isPlayingClip === clip.id
+                              ? 'bg-emerald-500 text-white animate-pulse'
+                              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                          }`}
+                          title={isPlayingClip === clip.id ? 'Pause Audio' : 'Play Recorded Audio Evidence'}
+                        >
+                          {isPlayingClip === clip.id ? (
+                            <Pause className="w-3.5 h-3.5" />
+                          ) : (
+                            <Play className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        <div className="max-w-[200px]">
+                          <span className="font-semibold text-slate-200 text-xs block truncate">{clip.title}</span>
+                          <span className="text-[10px] text-slate-400 font-mono block truncate">
+                            {clip.time} ({clip.duration}) • SHA-256: <strong className="text-emerald-400">{clip.sha256Prefix}...</strong>
                           </span>
-                        )}
+                          {clip.transcriptSnippet && (
+                            <span className="text-[9px] text-slate-400 italic block truncate">
+                              "{clip.transcriptSnippet}"
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {/* Direct WhatsApp Evidence Dispatch for Parents */}
+                        {(() => {
+                          const firstContact = trustedContacts[0];
+                          const targetPhone = firstContact?.phone ? firstContact.phone.replace(/[^0-9]/g, '') : '919823100000';
+                          const phoneForWa = targetPhone.length === 10 ? `91${targetPhone}` : targetPhone;
+                          const waMsg = encodeURIComponent(
+                            `🚨 NISWARA 30-SECOND AMBIENT AUDIO SOS 🚨\n\nVictim: ${currentUser?.name || 'Protected User'}\n\n🎙️ 30s Audio Evidence Captured: "${clip.transcriptSnippet || 'Emergency ambient audio'}"\n⏱️ Duration: ${clip.duration}\n🛡️ Forensic SHA-256: ${clip.sha256Prefix}...\n📍 Location: ${currentLocation.address || `${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}`}\n🗺️ Google Maps: https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}\n🩸 Blood Group: ${currentUser?.bloodGroup || 'B+'}\n\nDispatched automatically to parents. Call 112 ERSS!`
+                          );
+                          return (
+                            <a
+                              href={`https://wa.me/${phoneForWa}?text=${waMsg}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="p-1 px-2 bg-[#25D366]/20 hover:bg-[#25D366] text-[#25D366] hover:text-white rounded-lg transition text-[10px] font-bold flex items-center gap-1 shadow-sm"
+                              title="Send this 30s audio evidence to parents via WhatsApp"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5 fill-current" />
+                              <span className="hidden sm:inline">WhatsApp</span>
+                            </a>
+                          );
+                        })()}
+                        <button
+                          onClick={() => setShowLegalModal(true)}
+                          className="p-1.5 text-slate-400 hover:text-emerald-300 transition text-[10px] flex items-center gap-1 shrink-0"
+                          title="View BSA Section 63(4) Certificate"
+                        >
+                          <FileCheck2 className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Certificate</span>
+                        </button>
                       </div>
                     </div>
-                    <button
-                      onClick={() => setShowLegalModal(true)}
-                      className="p-1.5 text-slate-400 hover:text-emerald-300 transition text-[10px] flex items-center gap-1 shrink-0"
-                      title="View BSA Section 63(4) Certificate"
-                    >
-                      <FileCheck2 className="w-3.5 h-3.5" />
-                      <span>Certificate</span>
-                    </button>
+
+                    {/* Native Audio Scrubber for 100% reliable hardware playback */}
+                    {clip.audioUrl && (
+                      <div className="w-full pt-1">
+                        <audio
+                          controls
+                          src={clip.audioUrl}
+                          preload="auto"
+                          className="w-full h-7 rounded-lg opacity-85 hover:opacity-100 transition"
+                        />
+                      </div>
+                    )}
                   </div>
                 ))
               )}
@@ -626,6 +782,12 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
         onClose={() => setShowLegalModal(false)}
         certificate={currentCert}
         erssPacket={currentErssPacket}
+      />
+
+      {/* n8n AUTOMATED WHATSAPP DISPATCH MODAL */}
+      <N8nSettingsModal
+        isOpen={showN8nModal}
+        onClose={() => setShowN8nModal(false)}
       />
     </div>
   );

@@ -24,3 +24,8 @@ dist-ssr
 *.sw?
 *.png
 capture_screens.ps1
+
+# Firebase and Local Storage
+server/serviceAccountKey.json
+server/uploads/
+server/data/*.local.json

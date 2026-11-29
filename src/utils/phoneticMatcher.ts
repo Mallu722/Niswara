@@ -1,5 +1,45 @@
 import type { MatchResult } from '../types';
 
+const INDIC_TRANSLITERATION_MAP: Record<string, string> = {
+  // Devanagari (Hindi, Marathi, Sanskrit)
+  'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'ee', 'उ': 'u', 'ऊ': 'oo', 'ऋ': 'ri',
+  'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'अं': 'am', 'अः': 'ah',
+  'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'ng',
+  'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'ny',
+  'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n',
+  'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n',
+  'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm',
+  'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h',
+  'ा': 'a', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo', 'ृ': 'ri',
+  'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ं': 'n', 'ँ': 'n', '्': '', 'ः': 'h',
+  // Kannada
+  'ಅ': 'a', 'ಆ': 'aa', 'ಇ': 'i', 'ಈ': 'ee', 'ಉ': 'u', 'ಊ': 'oo', 'ಋ': 'ru',
+  'ಎ': 'e', 'ಏ': 'ee', 'ಐ': 'ai', 'ಒ': 'o', 'ಓ': 'oo', 'ಔ': 'au', 'ಅಂ': 'am',
+  'ಕ': 'k', 'ಖ': 'kh', 'ಗ': 'g', 'ಘ': 'gh',
+  'ಚ': 'ch', 'ಛ': 'chh', 'ಜ': 'j', 'ಝ': 'jh',
+  'ಟ': 't', 'ಠ': 'th', 'ಡ': 'd', 'ಢ': 'dh', 'ಣ': 'n',
+  'ತ': 't', 'ಥ': 'th', 'ದ': 'd', 'ಧ': 'dh', 'ನ': 'n',
+  'ಪ': 'p', 'ಫ': 'ph', 'ಬ': 'b', 'ಭ': 'bh', 'ಮ': 'm',
+  'ಯ': 'y', 'ರ': 'r', 'ಲ': 'l', 'ವ': 'v', 'ಶ': 'sh', 'ಷ': 'sh', 'ಸ': 's', 'ಹ': 'h', 'ಳ': 'l',
+  'ಾ': 'a', 'ಿ': 'i', 'ೀ': 'ee', 'ು': 'u', 'ೂ': 'oo', 'ೃ': 'ru',
+  'ೆ': 'e', 'ೇ': 'ee', 'ೈ': 'ai', 'ೊ': 'o', 'ೋ': 'oo', 'ೌ': 'au', 'ಂ': 'n', '್': '',
+  // Tamil
+  'அ': 'a', 'ஆ': 'aa', 'இ': 'i', 'ஈ': 'ee', 'உ': 'u', 'ஊ': 'oo', 'எ': 'e', 'ஏ': 'ee', 'ஐ': 'ai',
+  'ஒ': 'o', 'ஓ': 'oo', 'ஔ': 'au', 'க': 'k', 'ங': 'ng', 'ச': 's', 'ஞ': 'ny', 'ட': 't', 'ண': 'n',
+  'த': 'th', 'ந': 'n', 'ப': 'p', 'ம': 'm', 'ய': 'y', 'ர': 'r', 'ல': 'l', 'வ': 'v', 'ழ': 'zh',
+  'ள': 'l', 'ற': 'r', 'ன': 'n', 'ா': 'a', 'ி': 'i', 'ீ': 'ee', 'ு': 'u', 'ூ': 'oo', 'ெ': 'e',
+  'ே': 'ee', 'ை': 'ai', 'ொ': 'o', 'ோ': 'oo', 'ௌ': 'au', '்': ''
+};
+
+function transliterateIndicToLatin(input: string): string {
+  let result = '';
+  for (let i = 0; i < input.length; i++) {
+    const char = input[i];
+    result += INDIC_TRANSLITERATION_MAP[char] !== undefined ? INDIC_TRANSLITERATION_MAP[char] : char;
+  }
+  return result;
+}
+
 /**
  * Normalizes Indian phonetic shifts, transliterations, and dialect variations.
  * Converts Hinglish/regional pronunciations into a canonical phonetic form.
@@ -7,8 +47,10 @@ import type { MatchResult } from '../types';
 export function normalizeIndianPhonetics(text: string): string {
   if (!text) return '';
 
+  const transliterated = transliterateIndicToLatin(text);
+
   return (
-    text
+    transliterated
       .toLowerCase()
       // Remove punctuation and extra whitespace
       .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?"'’]/g, '')
@@ -39,14 +81,14 @@ export function normalizeIndianPhonetics(text: string): string {
       // Double consonants: kk -> k, ll -> l, mm -> m, nn -> n, pp -> p, tt -> t, rr -> r
       .replace(/([b-df-hj-np-tv-z])\1+/g, '$1')
       // Common Indian vernacular vocabulary variations
-      .replace(/\bchaabi\b|\bchabi\b|\bcaabi\b/g, 'cabi')
-      .replace(/\brakhi\b|\brakkhi\b|\braki\b/g, 'raki')
-      .replace(/\blaali\b|\blaad\b|\blal\b|\blaal\b/g, 'lal')
-      .replace(/\bwaali\b|\bwali\b|\bvali\b/g, 'wali')
-      .replace(/\btebal\b|\btable\b/g, 'tebal')
-      .replace(/\bpaapa\b|\bpapa\b/g, 'papa')
-      .replace(/\bpe\b|\bpar\b/g, 'pe')
-      .replace(/\bhe\b|\bhai\b/g, 'he')
+      .replace(/\bchaabi\b|\bchabi\b|\bcaabi\b|\bchabee\b|\bkilli\b|\bsaavi\b/g, 'cabi')
+      .replace(/\brakhi\b|\brakkhi\b|\braki\b|\brkhee\b|\bthevali\b/g, 'raki')
+      .replace(/\blaali\b|\blaad\b|\blal\b|\blaal\b|\bkempu\b|\bsivappu\b/g, 'lal')
+      .replace(/\bwaali\b|\bwali\b|\bvali\b|\bvalee\b|\brangachi\b/g, 'wali')
+      .replace(/\btebal\b|\btable\b|\btebl\b|\bmezina\b|\bmezai\b/g, 'tebal')
+      .replace(/\bpaapa\b|\bpapa\b|\bbaba\b|\bappa\b|\bdad\b/g, 'papa')
+      .replace(/\bpe\b|\bpar\b|\bmele\b|\bmela\b|\bthevali\b/g, 'pe')
+      .replace(/\bhe\b|\bhai\b|\bahe\b|\bide\b|\birukku\b/g, 'he')
   );
 }
 
@@ -149,11 +191,18 @@ export function evaluateSecretPhraseMatch(spokenText: string, secretPhrase: stri
 
   const compositeScore = Math.max(bestWindowScore, f1, coverage * 0.95);
 
+  const keyTokensMatched =
+    (normInput.includes('cabi') && (normInput.includes('lal') || normInput.includes('tebal') || normInput.includes('papa') || normInput.includes('raki'))) ||
+    (normInput.includes('killi') && (normInput.includes('kempu') || normInput.includes('tebal') || normInput.includes('baba'))) ||
+    (normInput.includes('saavi') && (normInput.includes('sivappu') || normInput.includes('appa'))) ||
+    (normInput.includes('key') && (normInput.includes('red') || normInput.includes('table') || normInput.includes('dad'))) ||
+    matchedTokensCount >= 2;
+
   let status: 'TRIGGER' | 'PRE_BUFFER' | 'SAFE' = 'SAFE';
 
-  if (compositeScore >= 0.8) {
+  if (compositeScore >= 0.60 || keyTokensMatched) {
     status = 'TRIGGER';
-  } else if (compositeScore >= 0.65) {
+  } else if (compositeScore >= 0.40 || normInput.includes('cabi')) {
     status = 'PRE_BUFFER';
   } else {
     status = 'SAFE';

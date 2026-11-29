@@ -1,0 +1,92 @@
+{
+  "name": "Niswara - Emergency WhatsApp Automated Dispatcher",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "niswara-sos",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "node-webhook-1",
+      "name": "Niswara SOS Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Niswara Emergency Payload Formatter\nconst item = $input.first().json;\n\nconst victimName = item.victimName || item.userName || 'Protected Citizen';\nconst rawPhone = item.contactPhone || item.recipientPhone || '';\nconst cleanPhone = rawPhone.replace(/\\D/g, '');\nconst phoneWithCountry = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;\n\nconst lat = item.location?.lat || 18.5204;\nconst lng = item.location?.lng || 73.8567;\nconst address = item.location?.address || 'Current Real-Time Location';\nconst mapUrl = `https://maps.google.com/?q=${lat},${lng}`;\n\nconst towerInfo = item.cellTower?.towerName\n  ? `\\n🗼 Nearest BTS Tower: ${item.cellTower.carrierName || 'Telecom Node'} (${item.cellTower.towerName}) ~${item.cellTower.distanceMeters || 280}m away\\n⚠️ Preserved even if phone is switched off`\n  : '';\n\nconst emergencyMessage = `🚨 NISWARA AUTOMATIC EMERGENCY ALERT 🚨\\n\\n${victimName} needs IMMEDIATE HELP!\\n\\n📍 Live Location: ${address}\\n🗺️ Live GPS Link: ${mapUrl}${towerInfo}\\n🩸 Blood Group: ${item.bloodGroup || 'B+'}\\n⚡ Secret Trigger Phrase: \"${item.covertTriggerPhrase || item.secretPhrase || 'Emergency Phrase'}\"\\n\\nDispatched automatically via Niswara Safety Gateway. Please call 112 ERSS immediately!`;\n\nreturn {\n  victimName,\n  recipientPhone: phoneWithCountry,\n  emergencyMessage,\n  mapUrl,\n  lat,\n  lng,\n  timestamp: new Date().toISOString(),\n  // PLACEHOLDERS: Add your Meta WhatsApp Cloud API credentials below or in n8n credentials\n  whatsappToken: process.env.META_WHATSAPP_TOKEN || 'REPLACE_WITH_YOUR_META_ACCESS_TOKEN',\n  whatsappPhoneNumberId: process.env.META_PHONE_NUMBER_ID || 'REPLACE_WITH_YOUR_PHONE_NUMBER_ID'\n};"
+      },
+      "id": "node-code-formatter",
+      "name": "Format Emergency Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v20.0/{{$json.whatsappPhoneNumberId}}/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$json.whatsappToken}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"messaging_product\": \"whatsapp\",\n  \"recipient_type\": \"individual\",\n  \"to\": \"{{$json.recipientPhone}}\",\n  \"type\": \"text\",\n  \"text\": {\n    \"preview_url\": true,\n    \"body\": {{$json.emergencyMessage.replace(/\\n/g, '\\\\n')}}\n  }\n}",
+        "options": {}
+      },
+      "id": "node-whatsapp-cloud-api",
+      "name": "Meta WhatsApp Cloud API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Niswara SOS Webhook": {
+      "main": [
+        [
+          {
+            "node": "Format Emergency Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Emergency Message": {
+      "main": [
+        [
+          {
+            "node": "Meta WhatsApp Cloud API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

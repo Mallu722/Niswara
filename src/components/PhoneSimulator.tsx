@@ -46,6 +46,8 @@ interface PhoneSimulatorProps {
   resolveEmergency: () => void;
   onTranscriptRecorded: (text: string, isUser: boolean, isFinal?: boolean) => void;
   onEvidenceRecorded?: (blob: Blob, durationSec: number, snippet?: string) => void;
+  recordingCountdown?: number | null;
+  onRecordingCountdown?: (sec: number | null) => void;
 }
 
 export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
@@ -70,6 +72,8 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
   resolveEmergency,
   onTranscriptRecorded,
   onEvidenceRecorded,
+  recordingCountdown,
+  onRecordingCountdown,
 }) => {
   const [activeTab, setActiveTab] = useState<'SETUP' | 'CAMOUFLAGE'>('CAMOUFLAGE');
   const [isRecordingPhrase, setIsRecordingPhrase] = useState(false);
@@ -83,12 +87,6 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
   const [currentDate, setCurrentDate] = useState('');
   const [micStatus, setMicStatus] = useState<'STANDBY' | 'LISTENING' | 'ERROR'>('STANDBY');
   const [phraseStrength, setPhraseStrength] = useState<PhraseStrengthResult | null>(null);
-
-  // Listening mode:
-  // CONTINUOUS (Default): 100% Hands-Free Covert Guard — listens automatically in RAM without touching the phone
-  // TAP_TO_TALK: Optional push-to-talk mode
-  const [listenMode, setListenMode] = useState<'CONTINUOUS' | 'TAP_TO_TALK'>('CONTINUOUS');
-  const [isTapTalking, setIsTapTalking] = useState(false);
 
   // Contact add drawer state
   const [showAddContact, setShowAddContact] = useState(false);
@@ -119,16 +117,64 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
     if (shieldState === 'ARMED_CAMOUFLAGE' || shieldState === 'EMERGENCY_TRIGGERED' || shieldState === 'PRE_BUFFER') {
       setActiveTab('CAMOUFLAGE');
     }
+    // Unlock recording when armed or in normal standby
+    if (shieldState === 'ARMED_CAMOUFLAGE' || shieldState === 'DISARMED') {
+      isRecordingLockedRef.current = false;
+    }
   }, [shieldState]);
 
-  // Privacy Rule: The mic ONLY listens when:
-  // 1. In TAP_TO_TALK mode: when user has tapped "Tap to Talk" (isTapTalking is true)
-  // 2. In CONTINUOUS mode: when explicitly armed for a high-risk walk
-  // When idle, the mic is completely OFF and asleep.
+  // Strict Single-Trigger Lock: Guarantees exactly ONE 30-second recording per emergency
+  const isRecordingLockedRef = useRef(false);
+
+  // 100% Hands-Free Continuous Voice Guard
+  // Listens continuously in RAM while armed. Zero touch required.
+  const handleTriggerWith30sAudio = (triggerTranscript: string, score: number) => {
+    // PREVENT MULTIPLE / LOOP RECORDINGS: If already recording or triggered, reject duplicate calls
+    if (isRecordingLockedRef.current || shieldState === 'EMERGENCY_TRIGGERED') {
+      return;
+    }
+    isRecordingLockedRef.current = true;
+
+    triggerEmergency('VOICE_PHRASE', triggerTranscript, score);
+
+    // EXACTLY ONE 30-SECOND POST-TRIGGER AMBIENT AUDIO EVIDENCE (Zero-Touch):
+    // Captures all audio & conversation spoken for 30 seconds after the trigger phrase,
+    // then automatically dispatches the 30-second audio clip to parents' numbers!
+    if (onRecordingCountdown) onRecordingCountdown(30);
+
+    audioEngine.startVoiceRecording().then((recStarted) => {
+      if (recStarted) {
+        let secondsLeft = 30;
+        const timerId = setInterval(() => {
+          secondsLeft -= 1;
+          if (onRecordingCountdown) onRecordingCountdown(secondsLeft > 0 ? secondsLeft : null);
+          if (secondsLeft <= 0) {
+            clearInterval(timerId);
+          }
+        }, 1000);
+
+        setTimeout(async () => {
+          clearInterval(timerId);
+          if (onRecordingCountdown) onRecordingCountdown(null);
+          const full30sRec = await audioEngine.stopVoiceRecording(30);
+          if (full30sRec && onEvidenceRecorded) {
+            onEvidenceRecorded(
+              full30sRec.blob,
+              30,
+              `${triggerTranscript} (30s Post-Trigger Ambient Conversation)`
+            );
+          }
+        }, 30000);
+      }
+    }).catch((e) => {
+      console.warn('Auto 30s voice recording error:', e);
+      isRecordingLockedRef.current = false;
+    });
+  };
+
   useEffect(() => {
     const shouldListen =
-      (shieldState === 'ARMED_CAMOUFLAGE' || shieldState === 'PRE_BUFFER') &&
-      (listenMode === 'CONTINUOUS' || isTapTalking);
+      shieldState === 'ARMED_CAMOUFLAGE' || shieldState === 'PRE_BUFFER';
 
     if (shouldListen) {
       speechEngine.setLanguage(selectedLanguage);
@@ -142,36 +188,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
           setLastMatchScore(match.score);
 
           if (match.status === 'TRIGGER') {
-            triggerEmergency('VOICE_PHRASE', transcript, match.score);
-
-            // AUTOMATIC 60-SECOND POST-TRIGGER AMBIENT AUDIO EVIDENCE (Zero-Touch):
-            // 1. Initial 5s burst for immediate dispatch
-            // 2. Full 60s continuous recording capturing conversations after trigger for police
-            audioEngine.startVoiceRecording().then((recStarted) => {
-              if (recStarted) {
-                setTimeout(async () => {
-                  const quickRec = await audioEngine.stopVoiceRecording();
-                  if (quickRec && onEvidenceRecorded) {
-                    onEvidenceRecorded(quickRec.blob, quickRec.durationSec, `${transcript} (Trigger Moment)`);
-                  }
-
-                  // Continue recording for the full 60-second post-trigger threat stream
-                  const contStarted = await audioEngine.startVoiceRecording();
-                  if (contStarted) {
-                    setTimeout(async () => {
-                      const fullRec = await audioEngine.stopVoiceRecording();
-                      if (fullRec && onEvidenceRecorded) {
-                        onEvidenceRecorded(fullRec.blob, fullRec.durationSec, `Full 60s Ambient Threat Stream (${transcript})`);
-                      }
-                    }, 55000);
-                  }
-                }, 5000);
-              }
-            }).catch((e) => console.warn('Auto evidence audio error:', e));
-
-            if (listenMode === 'TAP_TO_TALK') {
-              setIsTapTalking(false);
-            }
+            handleTriggerWith30sAudio(transcript, match.score);
           } else if (match.status === 'PRE_BUFFER' && shieldState !== 'PRE_BUFFER') {
             setShieldState('PRE_BUFFER');
           }
@@ -192,19 +209,24 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
       speechEngine.stop();
       setMicStatus('STANDBY');
     }
-  }, [shieldState, selectedLanguage, secretPhrase, onTranscriptRecorded, triggerEmergency, setShieldState, listenMode, isTapTalking]);
+  }, [shieldState, selectedLanguage, secretPhrase, onTranscriptRecorded, triggerEmergency, setShieldState, onEvidenceRecorded]);
 
-  // Handle Tap-to-Talk button toggle with real audio recording
-  const handleToggleTapToTalk = async () => {
-    if (isTapTalking) {
-      setIsTapTalking(false);
-      const recorded = await audioEngine.stopVoiceRecording();
-      if (recorded && onEvidenceRecorded) {
-        onEvidenceRecorded(recorded.blob, recorded.durationSec, liveHeardText || secretPhrase);
-      }
-    } else {
-      setIsTapTalking(true);
-      await audioEngine.startVoiceRecording();
+  const handleRequestMic = async () => {
+    const granted = await speechEngine.requestMicPermission();
+    if (granted) {
+      setMicStatus('LISTENING');
+      speechEngine.start(
+        (transcript, isFinal) => {
+          setLiveHeardText(transcript);
+          onTranscriptRecorded(transcript, true, Boolean(isFinal));
+          const match = evaluateSecretPhraseMatch(transcript, secretPhrase);
+          setLastMatchScore(match.score);
+          if (match.status === 'TRIGGER') {
+            handleTriggerWith30sAudio(transcript, match.score);
+          }
+        },
+        (status) => setMicStatus(status === 'LISTENING' ? 'LISTENING' : 'ERROR')
+      );
     }
   };
   useEffect(() => {
@@ -784,165 +806,102 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                     </div>
                   </div>
                 ) : shieldState === 'EMERGENCY_TRIGGERED' ? (
-                  <div className="flex flex-col items-center opacity-40">
-                    <div className="w-12 h-1 bg-slate-900 rounded-full my-6"></div>
-                    <span className="text-[10px] text-slate-700 tracking-widest uppercase">
-                      Display Off • Voice Active
-                    </span>
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center w-full">
-                    {/* Mode Selector Pill */}
-                    <div className="flex items-center p-0.5 rounded-full bg-slate-900/90 border border-rose-500/20 text-[10px] mb-3 shadow-inner">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setListenMode('TAP_TO_TALK');
-                          setIsTapTalking(false);
-                        }}
-                        className={`px-3 py-1 rounded-full transition font-semibold ${
-                          listenMode === 'TAP_TO_TALK'
-                            ? 'bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-md shadow-rose-950/50'
-                            : 'text-slate-400 hover:text-rose-200'
-                        }`}
-                      >
-                        Tap-to-Talk
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setListenMode('CONTINUOUS');
-                          setIsTapTalking(false);
-                        }}
-                        className={`px-3 py-1 rounded-full transition font-semibold ${
-                          listenMode === 'CONTINUOUS'
-                            ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md'
-                            : 'text-slate-400 hover:text-purple-200'
-                        }`}
-                      >
-                        Continuous
-                      </button>
-                    </div>
-
-                    {listenMode === 'TAP_TO_TALK' ? (
-                      /* Big Privacy-First Tap-to-Talk Button */
-                      <div className="flex flex-col items-center relative">
-                        <div className="relative group">
-                          {/* Ambient soft glow ring */}
-                          <div
-                            className={`absolute -inset-2 rounded-full transition duration-500 ${
-                              isTapTalking
-                                ? 'bg-red-500/40 blur-md animate-pulse'
-                                : 'bg-gradient-to-tr from-rose-500/20 to-purple-500/20 blur-md group-hover:from-rose-500/35 group-hover:to-purple-500/35'
-                            }`}
-                          ></div>
-
-                          <button
-                            type="button"
-                            onClick={handleToggleTapToTalk}
-                            className={`w-24 h-24 rounded-full flex flex-col items-center justify-center transition-all duration-300 shadow-2xl relative cursor-pointer ${
-                              isTapTalking
-                                ? 'bg-gradient-to-tr from-red-600 to-rose-600 text-white scale-105 shadow-rose-900/70 ring-4 ring-rose-400/50'
-                                : 'bg-gradient-to-tr from-rose-500/25 via-pink-500/15 to-purple-600/25 hover:from-rose-500/35 hover:to-purple-600/35 text-rose-200 border-2 border-rose-400/60 hover:border-rose-300 shadow-rose-950/60'
-                            }`}
-                          >
-                            <Mic className={`w-8 h-8 ${isTapTalking ? 'animate-bounce text-white' : 'text-rose-300'}`} />
-                            <span className="text-[10px] font-bold mt-1 uppercase tracking-wider">
-                              {isTapTalking ? 'Stop & Save' : 'Tap & Speak'}
-                            </span>
-                          </button>
+                  <div className="flex flex-col items-center w-full py-4 text-center">
+                    {typeof recordingCountdown === 'number' && recordingCountdown > 0 ? (
+                      <div className="w-full max-w-[260px] p-3.5 rounded-2xl bg-gradient-to-r from-red-950 via-rose-950 to-slate-900 border-2 border-red-500 shadow-2xl text-center animate-pulse">
+                        <div className="flex items-center justify-center gap-1.5 text-red-200 text-xs font-black uppercase">
+                          <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping"></span>
+                          <span>Recording 30s Ambient Evidence</span>
                         </div>
-
-                        <span className="text-[10px] font-semibold text-rose-200 mt-3 flex items-center gap-1.5">
-                          {isTapTalking ? (
-                            <>
-                              <span className="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
-                              <span>Mic Open: Speak your phrase...</span>
-                            </>
-                          ) : (
-                            <>
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                              <span>Mic is 100% Asleep (Private)</span>
-                            </>
-                          )}
+                        <p className="text-[10px] text-red-300 mt-1 leading-snug">
+                          Mic is recording post-trigger conversations for police &amp; parents:
+                        </p>
+                        <div className="mt-2 text-lg font-black font-mono text-white bg-red-900/90 px-3 py-1 rounded-lg border border-red-500/60 inline-block shadow-inner">
+                          00:{recordingCountdown.toString().padStart(2, '0')}
+                        </div>
+                        <span className="text-[10px] text-emerald-300 font-bold block mt-1.5">
+                          ⚡ Auto-dispatching 30s audio to parents at 00:00
                         </span>
-                        <span className="text-[9px] text-slate-400 max-w-[220px] text-center mt-0.5">
-                          {isTapTalking
-                            ? 'Say your covert phrase or safe-word now'
-                            : 'Zero listening unless you tap this button'}
-                        </span>
-
-                        {/* Quick User & Blood Group Badge with Settings Shortcut */}
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('SETUP')}
-                          className="mt-3 px-2.5 py-1 rounded-full bg-slate-900/95 border border-rose-500/20 text-[10px] text-slate-200 hover:text-white hover:border-rose-400/50 flex items-center gap-1.5 transition shadow-sm"
-                          title="Click to edit name, blood group, phrase or contacts"
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
-                          <span className="font-medium">{currentUser?.name || 'Protected User'}</span>
-                          <span className="text-rose-400 font-bold font-mono">({currentUser?.bloodGroup || 'B+'})</span>
-                          <span className="text-slate-400 text-[9px] underline ml-0.5">Edit</span>
-                        </button>
                       </div>
                     ) : (
-                      /* Continuous / 100% Hands-Free Covert Guard View */
-                      <div className="flex flex-col items-center py-2 relative w-full">
-                        {/* Ambient pulsing ripple circles */}
-                        <div className="relative group flex items-center justify-center">
-                          <span className="absolute w-28 h-28 rounded-full bg-rose-500/10 animate-ping duration-1000"></span>
-                          <span className="absolute w-24 h-24 rounded-full bg-purple-500/15 animate-pulse"></span>
-
-                          <div className="w-22 h-22 rounded-full flex flex-col items-center justify-center bg-gradient-to-tr from-purple-950/60 via-rose-950/40 to-slate-900/90 border-2 border-rose-500/50 shadow-2xl relative z-10">
-                            <ShieldCheck className="w-8 h-8 text-rose-300 animate-pulse" />
-                            <span className="text-[9px] font-extrabold mt-1 text-rose-200 uppercase tracking-widest">
-                              Hands-Free
-                            </span>
-                          </div>
-                        </div>
-
-                        <span className="text-[11px] font-bold text-rose-200 mt-2.5 flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                          <span>Hands-Free Shield Guard Active</span>
+                      <div className="flex flex-col items-center opacity-70">
+                        <div className="w-12 h-1 bg-slate-800 rounded-full mb-3"></div>
+                        <span className="text-xs text-rose-300 font-bold tracking-wider uppercase">
+                          ● Stealth Emergency Active
                         </span>
-                        <p className="text-[9px] text-slate-300 max-w-[230px] text-center mt-1 leading-snug">
-                          <strong>No touch needed!</strong> Just say your phrase naturally into the air:
-                        </p>
-                        <div className="mt-1 px-2.5 py-1 rounded-lg bg-rose-950/40 border border-rose-500/30 text-[10px] text-rose-200 font-medium max-w-[240px] truncate text-center italic shadow-inner">
-                          "{secretPhrase}"
-                        </div>
-
-                        {liveHeardText && (
-                          <div className="mt-1 text-[9px] text-emerald-300 font-mono truncate max-w-[230px]">
-                            Heard: "{liveHeardText}"
-                          </div>
-                        )}
-
-                        {/* Quick User & Blood Group Badge with Settings Shortcut */}
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('SETUP')}
-                          className="mt-2.5 px-2.5 py-0.5 rounded-full bg-slate-900/95 border border-rose-500/20 text-[10px] text-slate-300 hover:text-white hover:border-rose-400/50 flex items-center gap-1.5 transition shadow-sm"
-                          title="Click to edit name, blood group, phrase or contacts"
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
-                          <span className="font-medium">{currentUser?.name || 'Protected User'}</span>
-                          <span className="text-rose-400 font-bold font-mono">({currentUser?.bloodGroup || 'B+'})</span>
-                          <span className="text-slate-400 text-[9px] underline ml-0.5">Edit</span>
-                        </button>
-
-                        {/* Statutory Privacy & Police Admissibility Disclaimer */}
-                        <div className="mt-2 p-2 rounded-xl bg-slate-900/90 border border-purple-500/30 text-[9px] text-slate-300 text-left leading-relaxed max-w-[260px] shadow-sm">
-                          <div className="flex items-center gap-1 font-bold text-rose-300 text-[9px] mb-0.5">
-                            <ShieldCheck className="w-3 h-3 text-rose-400 shrink-0" />
-                            <span>Privacy & Police Evidence Guarantee</span>
-                          </div>
-                          <span>
-                            Niswara does <strong>NOT</strong> record everyday chatter. Only <strong>AFTER</strong> you speak your secret phrase, a critical 60-second ambient audio recording begins automatically to preserve vital evidence for Police (112) and Court.
-                          </span>
-                        </div>
+                        <span className="text-[10px] text-slate-400 mt-0.5">
+                          30s Evidence preserved &amp; Dispatched to Parents
+                        </span>
                       </div>
                     )}
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center w-full py-2 relative">
+                    {/* Ambient pulsing ripple shield */}
+                    <div className="relative group flex items-center justify-center my-1">
+                      <span className="absolute w-28 h-28 rounded-full bg-rose-500/15 animate-ping duration-1000"></span>
+                      <span className="absolute w-24 h-24 rounded-full bg-purple-500/20 animate-pulse"></span>
+
+                      <div className="w-22 h-22 rounded-full flex flex-col items-center justify-center bg-gradient-to-tr from-purple-950/70 via-rose-950/50 to-slate-900/90 border-2 border-rose-500/60 shadow-2xl relative z-10">
+                        <ShieldCheck className="w-8 h-8 text-rose-300 animate-pulse" />
+                        <span className="text-[9px] font-extrabold mt-1 text-rose-200 uppercase tracking-widest">
+                          Hands-Free
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Mic Status & Guard Indicator */}
+                    {typeof recordingCountdown === 'number' && recordingCountdown > 0 ? (
+                      <div className="mt-2 w-full max-w-[250px] p-2 rounded-xl bg-red-950/70 border border-red-500/70 text-center animate-pulse">
+                        <span className="text-[10px] font-bold text-red-200 flex items-center justify-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
+                          <span>Recording 30s Evidence: 00:{recordingCountdown.toString().padStart(2, '0')}</span>
+                        </span>
+                      </div>
+                    ) : micStatus === 'LISTENING' ? (
+                      <span className="text-[11px] font-bold text-rose-200 mt-2 flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                        <span>Hands-Free Guard Active (Listening in Air)</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleRequestMic}
+                        className="mt-2 px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-200 text-xs font-semibold hover:bg-amber-500/30 transition flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Mic className="w-3.5 h-3.5 text-amber-300" />
+                        <span>Click to Enable Microphone Access</span>
+                      </button>
+                    )}
+
+                    <p className="text-[10px] text-slate-300 max-w-[240px] text-center mt-1.5 leading-snug">
+                      <strong>Zero-touch automatic protection.</strong> Speak your covert phrase naturally into the room:
+                    </p>
+
+                    <div className="mt-1.5 px-3 py-1.5 rounded-xl bg-rose-950/40 border border-rose-500/30 text-[11px] text-rose-200 font-medium max-w-[250px] truncate text-center italic shadow-inner">
+                      "{secretPhrase}"
+                    </div>
+
+                    {/* Live Speech Recognition Feed */}
+                    <div className="mt-2 w-full max-w-[250px] px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-center shadow-inner">
+                      <span className="text-[9px] text-slate-400 block font-medium">Live Heard Feed:</span>
+                      <p className="text-xs text-emerald-300 font-mono mt-0.5 truncate">
+                        {liveHeardText ? `"${liveHeardText}"` : 'Listening for covert phrase...'}
+                      </p>
+                    </div>
+
+                    {/* Quick User & Blood Group Badge with Settings Shortcut */}
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('SETUP')}
+                      className="mt-2.5 px-3 py-1 rounded-full bg-slate-900/95 border border-rose-500/20 text-[10px] text-slate-300 hover:text-white hover:border-rose-400/50 flex items-center gap-1.5 transition shadow-sm cursor-pointer"
+                      title="Click to edit name, blood group, phrase or contacts"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                      <span className="font-medium">{currentUser?.name || 'Protected User'}</span>
+                      <span className="text-rose-400 font-bold font-mono">({currentUser?.bloodGroup || 'B+'})</span>
+                      <span className="text-slate-400 text-[9px] underline ml-0.5">Settings</span>
+                    </button>
                   </div>
                 )}
               </div>
