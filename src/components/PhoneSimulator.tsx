@@ -85,7 +85,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
   const [disarmError, setDisarmError] = useState('');
   const [currentTime, setCurrentTime] = useState('');
   const [currentDate, setCurrentDate] = useState('');
-  const [micStatus, setMicStatus] = useState<'STANDBY' | 'LISTENING' | 'ERROR'>('STANDBY');
+  const [micStatus, setMicStatus] = useState<'STANDBY' | 'LISTENING' | 'ERROR' | 'UNSUPPORTED'>('STANDBY');
   const [phraseStrength, setPhraseStrength] = useState<PhraseStrengthResult | null>(null);
 
   // Contact add drawer state
@@ -212,8 +212,10 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
   }, [shieldState, selectedLanguage, secretPhrase, onTranscriptRecorded, triggerEmergency, setShieldState, onEvidenceRecorded]);
 
   const handleRequestMic = async () => {
-    const granted = await speechEngine.requestMicPermission();
-    if (granted) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((t) => t.stop());
+
       setMicStatus('LISTENING');
       speechEngine.start(
         (transcript, isFinal) => {
@@ -223,10 +225,20 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
           setLastMatchScore(match.score);
           if (match.status === 'TRIGGER') {
             handleTriggerWith30sAudio(transcript, match.score);
+          } else if (match.status === 'PRE_BUFFER' && shieldState !== 'PRE_BUFFER') {
+            setShieldState('PRE_BUFFER');
           }
         },
-        (status) => setMicStatus(status === 'LISTENING' ? 'LISTENING' : 'ERROR')
+        (status) => {
+          if (status === 'LISTENING') setMicStatus('LISTENING');
+          else if (status === 'ERROR') setMicStatus('ERROR');
+          else if (status === 'UNSUPPORTED') setMicStatus('UNSUPPORTED');
+        }
       );
+    } catch (err) {
+      console.warn('Microphone permission request failed:', err);
+      setMicStatus('ERROR');
+      alert('Microphone permission was blocked. Please tap the lock 🔒 or site settings icon in your browser address bar and enable Microphone.');
     }
   };
   useEffect(() => {
@@ -852,25 +864,47 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
 
                     {/* Mic Status & Guard Indicator */}
                     {typeof recordingCountdown === 'number' && recordingCountdown > 0 ? (
-                      <div className="mt-2 w-full max-w-[250px] p-2 rounded-xl bg-red-950/70 border border-red-500/70 text-center animate-pulse">
+                      <div className="mt-2 w-full max-w-[260px] p-2 rounded-xl bg-red-950/70 border border-red-500/70 text-center animate-pulse">
                         <span className="text-[10px] font-bold text-red-200 flex items-center justify-center gap-1.5">
                           <span className="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
                           <span>Recording 30s Evidence: 00:{recordingCountdown.toString().padStart(2, '0')}</span>
                         </span>
                       </div>
+                    ) : !speechEngine.isSupported() || micStatus === 'UNSUPPORTED' ? (
+                      <div className="mt-2 w-full max-w-[260px] p-2.5 bg-amber-950/80 border border-amber-500/60 rounded-2xl text-center shadow-lg">
+                        <span className="text-[11px] text-amber-200 block font-bold leading-tight">
+                          📱 Mobile / In-App Browser Detected
+                        </span>
+                        <span className="text-[10px] text-amber-300/90 block mt-1 leading-snug">
+                          Continuous voice listening works best in <strong>Chrome Android</strong>. To test emergency dispatch now:
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleTriggerWith30sAudio(secretPhrase, 0.98)}
+                          className="mt-2 w-full py-2 px-3 bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white text-xs font-extrabold rounded-xl shadow-md transition cursor-pointer flex items-center justify-center gap-1.5 hover:scale-105 active:scale-95"
+                        >
+                          <Zap className="w-3.5 h-3.5 fill-current" />
+                          <span>Tap to Test Covert Trigger (SOS)</span>
+                        </button>
+                      </div>
                     ) : micStatus === 'LISTENING' ? (
-                      <span className="text-[11px] font-bold text-rose-200 mt-2 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                        <span>Hands-Free Guard Active (Listening in Air)</span>
-                      </span>
+                      <div className="mt-2 flex flex-col items-center gap-0.5">
+                        <span className="text-[11px] font-bold text-rose-200 flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                          <span>Hands-Free Mic Active (Listening in Air)</span>
+                        </span>
+                        <span className="text-[9px] text-emerald-400 font-mono">
+                          ● Guard Armed — Speak phrase into phone
+                        </span>
+                      </div>
                     ) : (
                       <button
                         type="button"
                         onClick={handleRequestMic}
-                        className="mt-2 px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-200 text-xs font-semibold hover:bg-amber-500/30 transition flex items-center gap-1.5 cursor-pointer"
+                        className="mt-2 w-full max-w-[260px] py-2.5 px-3 rounded-2xl bg-gradient-to-r from-amber-500 via-rose-600 to-purple-600 hover:from-amber-400 hover:to-rose-500 text-white text-xs font-extrabold shadow-lg shadow-rose-950/60 flex items-center justify-center gap-2 transition hover:scale-105 active:scale-95 animate-pulse cursor-pointer border border-amber-300/40"
                       >
-                        <Mic className="w-3.5 h-3.5 text-amber-300" />
-                        <span>Click to Enable Microphone Access</span>
+                        <Mic className="w-4 h-4 text-white animate-bounce" />
+                        <span>Tap to Activate Microphone Guard</span>
                       </button>
                     )}
 
@@ -881,6 +915,17 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                     <div className="mt-1.5 px-3 py-1.5 rounded-xl bg-rose-950/40 border border-rose-500/30 text-[11px] text-rose-200 font-medium max-w-[250px] truncate text-center italic shadow-inner">
                       "{secretPhrase}"
                     </div>
+
+                    {/* Quick Trigger Button for Instant Device Testing */}
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerWith30sAudio(secretPhrase, 0.98)}
+                      className="mt-1.5 px-3 py-1 rounded-xl bg-slate-900 hover:bg-slate-850 border border-rose-500/40 text-[10px] text-rose-300 font-bold hover:text-white transition flex items-center gap-1.5 cursor-pointer shadow-sm hover:scale-105"
+                      title="Simulate speaking the trigger phrase immediately"
+                    >
+                      <Zap className="w-3 h-3 text-amber-400 fill-current" />
+                      <span>Quick Test: Simulate Spoken Phrase</span>
+                    </button>
 
                     {/* Live Speech Recognition Feed */}
                     <div className="mt-2 w-full max-w-[250px] px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-center shadow-inner">

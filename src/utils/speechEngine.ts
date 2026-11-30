@@ -48,9 +48,18 @@ class SpeechEngine {
   private currentLanguage: LanguageCode = 'hi-IN';
   private onTranscript: SpeechCallback | null = null;
   private onStatus: StatusCallback | null = null;
+  private restartTimeout: number | null = null;
+  private watchdogInterval: number | null = null;
 
   constructor() {
     this.initRecognition();
+  }
+
+  isSupported(): boolean {
+    return Boolean(
+      typeof window !== 'undefined' &&
+      ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)
+    );
   }
 
   private initRecognition() {
@@ -58,7 +67,7 @@ class SpeechEngine {
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
     if (!SpeechRecognitionClass) {
-      console.warn('Web Speech API is not supported in this browser.');
+      console.warn('Web Speech API is not supported in this browser/webview.');
       return;
     }
 
@@ -74,57 +83,78 @@ class SpeechEngine {
     };
 
     this.recognition.onresult = (event: any) => {
-      let accumulatedFinal = '';
-      let currentInterim = '';
+      let currentResultText = '';
+      let isFinalResult = false;
 
-      // Look back through all recent results up to 8 entries so pauses between words don't lose previous words
-      const startIdx = Math.max(0, event.results.length - 8);
+      // Iterate through current results starting from resultIndex
+      const startIdx = event.resultIndex !== undefined ? event.resultIndex : Math.max(0, event.results.length - 4);
       for (let i = startIdx; i < event.results.length; ++i) {
         const item = event.results[i];
         if (item && item[0] && item[0].transcript) {
-          if (item.isFinal) {
-            accumulatedFinal += ' ' + item[0].transcript;
-          } else {
-            currentInterim += ' ' + item[0].transcript;
-          }
+          currentResultText += ' ' + item[0].transcript;
+          if (item.isFinal) isFinalResult = true;
         }
       }
 
-      const activeText = (accumulatedFinal + ' ' + currentInterim).trim();
+      // Also gather full text if currentResultText is short
+      let fullTranscript = '';
+      for (let i = 0; i < event.results.length; ++i) {
+        const item = event.results[i];
+        if (item && item[0] && item[0].transcript) {
+          fullTranscript += ' ' + item[0].transcript;
+        }
+      }
+
+      const activeText = (currentResultText.trim().length > 3 ? currentResultText : fullTranscript).trim();
       if (activeText && this.onTranscript) {
-        this.onTranscript(activeText, Boolean(accumulatedFinal && !currentInterim));
+        this.onTranscript(activeText, isFinalResult);
       }
     };
 
     this.recognition.onerror = (event: any) => {
-      // 'no-speech' is benign during silence; don't terminate permanently
-      if (event.error !== 'no-speech') {
-        console.warn('SpeechRecognition error:', event.error);
-        if (this.onStatus) this.onStatus('ERROR', event.error);
+      // Benign transient errors on mobile (silence, temporary dropped audio chunk)
+      if (event.error === 'no-speech' || event.error === 'network' || event.error === 'aborted') {
+        if (this.shouldRestart) {
+          this.scheduleRestart(500);
+        }
+        return;
       }
+      console.warn('SpeechRecognition error:', event.error);
+      if (this.onStatus) this.onStatus('ERROR', event.error);
     };
 
     this.recognition.onend = () => {
       this.isListening = false;
-      // Stealth monitoring requirement: automatically restart listening if armed
       if (this.shouldRestart) {
-        try {
-          this.recognition.start();
-        } catch {
-          setTimeout(() => {
-            if (this.shouldRestart) {
-              try {
-                this.recognition.start();
-              } catch (e) {
-                console.warn('Auto-restart speech error:', e);
-              }
-            }
-          }, 300);
-        }
+        this.scheduleRestart(350);
       } else {
         if (this.onStatus) this.onStatus('STOPPED');
       }
     };
+  }
+
+  private scheduleRestart(delayMs: number = 350) {
+    if (this.restartTimeout) {
+      clearTimeout(this.restartTimeout);
+      this.restartTimeout = null;
+    }
+    this.restartTimeout = window.setTimeout(() => {
+      if (this.shouldRestart && !this.isListening && this.recognition) {
+        try {
+          this.recognition.start();
+          this.isListening = true;
+          if (this.onStatus) this.onStatus('LISTENING');
+        } catch (err: any) {
+          if (err && err.name === 'InvalidStateError') {
+            this.isListening = true;
+            if (this.onStatus) this.onStatus('LISTENING');
+          } else {
+            console.log('[SpeechEngine] Mobile restart scheduled:', err?.message);
+            this.scheduleRestart(1000);
+          }
+        }
+      }
+    }, delayMs);
   }
 
   setLanguage(lang: LanguageCode) {
@@ -140,7 +170,7 @@ class SpeechEngine {
 
   start(onTranscript: SpeechCallback, onStatus?: StatusCallback): boolean {
     if (!this.recognition) {
-      if (onStatus) onStatus('UNSUPPORTED', 'Web Speech API not supported');
+      if (onStatus) onStatus('UNSUPPORTED', 'Web Speech API not supported on this browser');
       return false;
     }
 
@@ -150,15 +180,33 @@ class SpeechEngine {
 
     try {
       this.recognition.start();
-      return true;
+      this.isListening = true;
     } catch {
-      // In case recognition was already active
-      return true;
+      this.isListening = true;
     }
+
+    // Mobile Watchdog: checks every 4 seconds to ensure listening does not stall
+    if (!this.watchdogInterval) {
+      this.watchdogInterval = window.setInterval(() => {
+        if (this.shouldRestart && !this.isListening && this.recognition) {
+          this.scheduleRestart(100);
+        }
+      }, 4000);
+    }
+
+    return true;
   }
 
   stop() {
     this.shouldRestart = false;
+    if (this.restartTimeout) {
+      clearTimeout(this.restartTimeout);
+      this.restartTimeout = null;
+    }
+    if (this.watchdogInterval) {
+      clearInterval(this.watchdogInterval);
+      this.watchdogInterval = null;
+    }
     if (this.recognition && this.isListening) {
       try {
         this.recognition.stop();
