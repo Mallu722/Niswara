@@ -98,3 +98,15 @@ export interface UserProfile {
   privacyConsentGiven: boolean;
   createdAt: string;
 }
+
+export interface AiEmergencySuggestion {
+  id: string;
+  category: 'WHATSAPP' | 'POLICE_112' | 'AUDIO_FORENSIC' | 'SAFE_ZONE' | 'STEALTH';
+  title: string;
+  description: string;
+  actionLabel: string;
+  badge: string;
+  badgeColor?: string;
+  link?: string;
+  isAutoDispatched?: boolean;
+}

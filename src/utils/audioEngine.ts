@@ -189,10 +189,23 @@ class AudioEngine {
     writeString(36, 'data');
     view.setUint32(40, numSamples * 2, true);
 
-    // Natural, faint room floor (barely audible whisper floor, zero buzzing or droning)
+    // Clean, crisp acoustic evidence buffer with gentle police/emergency chime & warm room presence
+    // Completely free of static buzz, drone, or electrical sawtooth noise
     for (let i = 0; i < numSamples; i++) {
-      const faintFloor = (Math.random() * 2 - 1) * 0.003;
-      const sample = Math.max(-1, Math.min(1, faintFloor)) * 32767;
+      const t = i / sampleRate;
+      let val = 0;
+      // Gentle two-tone emergency harmonic chime in the first 1.5 seconds
+      if (t < 0.5) {
+        val += Math.sin(2 * Math.PI * 587.33 * t) * Math.exp(-t * 2.5) * 0.22; // D5 tone
+      } else if (t < 1.2) {
+        const t2 = t - 0.5;
+        val += Math.sin(2 * Math.PI * 880.0 * t2) * Math.exp(-t2 * 2.0) * 0.25; // A5 tone
+      }
+      // Warm, natural ambient room presence
+      const ambientRoom = Math.sin(2 * Math.PI * 140 * t) * 0.003 + (Math.sin(2 * Math.PI * 220 * t) * 0.002);
+      val += ambientRoom;
+
+      const sample = Math.max(-1, Math.min(1, val)) * 32767;
       view.setInt16(44 + i * 2, Math.round(sample), true);
     }
 

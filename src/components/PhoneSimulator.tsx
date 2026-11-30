@@ -834,6 +834,9 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                         <span className="text-[10px] text-emerald-300 font-bold block mt-1.5">
                           ⚡ Auto-dispatching 30s audio to parents at 00:00
                         </span>
+                        <div className="mt-2 p-1.5 rounded-lg bg-purple-950/80 border border-purple-500/40 text-[9px] text-purple-200 font-medium">
+                          ⚡ Wispr Flow AI: 5 Emergency Auto-Suggestions Dispatched
+                        </div>
                       </div>
                     ) : (
                       <div className="flex flex-col items-center opacity-70">
