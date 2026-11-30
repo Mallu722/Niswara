@@ -180,6 +180,9 @@ export function App() {
       // Load persistent incident history for this user
       const userIncidents = storageService.getIncidents(currentUser.id);
       setIncidentLogs(userIncidents);
+    } else {
+      // First-time or logged-out visitor: prompt to Sign Up / Log In
+      setIsAuthModalOpen(true);
     }
   }, [currentUser]);
 
