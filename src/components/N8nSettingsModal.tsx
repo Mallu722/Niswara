@@ -55,8 +55,8 @@ export const N8nSettingsModal: React.FC<N8nSettingsModalProps> = ({ isOpen, onCl
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           webhookUrl: webhookUrl.trim(),
-          victimName: 'Ananya Sharma (Test Emergency)',
-          victimPhone: '+91 98231 44521',
+          victimName: 'Emergency Victim (Test SOS)',
+          victimPhone: '+91 98XXX XXXXX',
           recipientName: 'Family Responder',
           recipientPhone: '919823100000',
           covertTriggerPhrase: 'Papa, laal wali chabi table pe rakhi hai',

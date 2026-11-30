@@ -85,8 +85,8 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   const handleTestPush = async () => {
     setIsSendingTestPush(true);
     const res = await fcmService.sendEmergencyAlert({
-      userName: currentUser?.name || 'Ananya Sharma',
-      userPhone: currentUser?.phone || '+91 98231 44521',
+      userName: currentUser?.name || 'Protected User',
+      userPhone: currentUser?.phone || '+91 98XXX XXXXX',
       triggerText: currentUser?.secretPhrase || 'Emergency covert phrase',
       location: currentLocation,
       cellTower: currentLocation.cellTower,

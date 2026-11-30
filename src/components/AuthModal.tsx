@@ -6,7 +6,6 @@ import {
   Mail,
   Phone,
   CheckCircle2,
-  Sparkles,
   AlertTriangle,
   Eye,
   EyeOff,
@@ -24,7 +23,7 @@ interface AuthModalProps {
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthSuccess }) => {
-  const [mode, setMode] = useState<'LOGIN' | 'SIGNUP'>('LOGIN');
+  const [mode, setMode] = useState<'LOGIN' | 'SIGNUP'>('SIGNUP');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -36,8 +35,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthSuc
   const [safePhrase, setSafePhrase] = useState('Sab theek hai, main ghar pahunch gayi');
   const [safePin, setSafePin] = useState('1234');
   const [language, setLanguage] = useState<LanguageCode>('hi-IN');
-  const [trustedName, setTrustedName] = useState('Maa');
-  const [trustedPhone, setTrustedPhone] = useState('+91 98231 00000');
+  const [trustedName, setTrustedName] = useState('');
+  const [trustedPhone, setTrustedPhone] = useState('');
   const [privacyConsent, setPrivacyConsent] = useState(true);
   const [error, setError] = useState('');
 
@@ -126,26 +125,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthSuc
     onClose();
   };
 
-  const handleQuickDemoLogin = async () => {
-    try {
-      const res = await apiClient.login('ananya@example.com', 'password123');
-      if (res && res.user) {
-        storageService.saveCurrentUser(res.user);
-        onAuthSuccess(res.user);
-        onClose();
-        return;
-      }
-    } catch {
-      // Fallback
-    }
-
-    const demo = storageService.login('ananya.sharma@example.com', 'password123');
-    if (demo) {
-      onAuthSuccess(demo);
-      onClose();
-    }
-  };
-
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-slate-900 border border-slate-700/80 rounded-3xl p-6 sm:p-8 max-w-md w-full text-slate-100 shadow-2xl relative my-8">
@@ -203,16 +182,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthSuc
             Create Account
           </button>
         </div>
-
-        {/* Quick Demo Login Preset Button */}
-        <button
-          type="button"
-          onClick={handleQuickDemoLogin}
-          className="w-full mb-4 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-750 border border-slate-700/80 text-xs text-emerald-300 font-medium flex items-center justify-center gap-2 transition"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-          <span>⚡ One-Click Demo Login (Ananya Sharma)</span>
-        </button>
 
         {error && (
           <div className="mb-4 p-2.5 rounded-xl bg-red-950/60 border border-red-800/80 text-red-200 text-xs flex items-center gap-2">

@@ -4,54 +4,50 @@ const USERS_STORAGE_KEY = 'niswara_users_v1';
 const CURRENT_USER_KEY = 'niswara_current_user_id_v1';
 const INCIDENTS_KEY_PREFIX = 'niswara_incidents_';
 
-// Initial pre-seeded demo user (Ananya Sharma) for instant testing if new session
-const DEFAULT_DEMO_USER: UserProfile = {
-  id: 'usr_ananya_01',
-  name: 'Ananya Sharma',
-  email: 'ananya.sharma@example.com',
-  phone: '+91 98231 44521',
-  bloodGroup: 'B+ (ICE Tag)',
-  emergencyNotes: 'No critical drug allergies • Primary ICE: Maa',
-  password: 'password123',
-  secretPhrase: 'Papa, laal wali chabi table pe rakhi hai',
-  safePhrase: 'Sab theek hai, main ghar pahunch gayi',
-  safePin: '1234',
-  language: 'hi-IN',
-  trustedContacts: [
-    { id: 'cnt_1', name: 'Maa', phone: '+91 98231 11200', relation: 'Mother' },
-    { id: 'cnt_2', name: 'Aarav Sharma', phone: '+91 97120 44900', relation: 'Brother / Emergency Contact' },
-  ],
-  privacyConsentGiven: true,
-  createdAt: new Date().toISOString(),
-};
-
+// Pure User-Driven Authentication Storage (Zero hardcoded or pre-seeded users)
 class StorageService {
   constructor() {
     this.initStorage();
   }
 
   private initStorage() {
-    const existing = localStorage.getItem(USERS_STORAGE_KEY);
-    if (!existing) {
-      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify([DEFAULT_DEMO_USER]));
-      localStorage.setItem(CURRENT_USER_KEY, DEFAULT_DEMO_USER.id);
+    try {
+      // Purge any legacy pre-seeded demo user accounts from past versions
+      const currentId = localStorage.getItem(CURRENT_USER_KEY);
+      if (currentId && (currentId.includes('ananya') || currentId.includes('demo'))) {
+        localStorage.removeItem(CURRENT_USER_KEY);
+      }
+      const data = localStorage.getItem(USERS_STORAGE_KEY);
+      if (data) {
+        const users: UserProfile[] = JSON.parse(data);
+        const cleaned = users.filter((u) => !u.id.includes('ananya') && !u.id.includes('demo'));
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(cleaned));
+      }
+    } catch {
+      // Storage access protected or private browsing
     }
   }
 
   getUsers(): UserProfile[] {
     try {
       const data = localStorage.getItem(USERS_STORAGE_KEY);
-      return data ? JSON.parse(data) : [DEFAULT_DEMO_USER];
+      if (!data) return [];
+      const parsed: UserProfile[] = JSON.parse(data);
+      return parsed.filter((u) => !u.id.includes('ananya') && !u.id.includes('demo'));
     } catch {
-      return [DEFAULT_DEMO_USER];
+      return [];
     }
   }
 
   getCurrentUser(): UserProfile | null {
-    const userId = localStorage.getItem(CURRENT_USER_KEY);
-    if (!userId) return null;
-    const users = this.getUsers();
-    return users.find((u) => u.id === userId) || null;
+    try {
+      const userId = localStorage.getItem(CURRENT_USER_KEY);
+      if (!userId || userId.includes('ananya') || userId.includes('demo')) return null;
+      const users = this.getUsers();
+      return users.find((u) => u.id === userId) || null;
+    } catch {
+      return null;
+    }
   }
 
   saveCurrentUser(user: UserProfile): void {

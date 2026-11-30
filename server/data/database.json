@@ -1,25 +1,5 @@
 {
-  "users": [
-    {
-      "id": "usr_default_ananya",
-      "name": "Ananya Sharma",
-      "email": "ananya@example.com",
-      "phone": "+91 98231 44521",
-      "password": "password123",
-      "bloodGroup": "B+",
-      "emergencyNotes": "Mild asthma, carrying inhaler. Penicillin allergy.",
-      "secretPhrase": "Papa, laal wali chabi table pe rakhi hai",
-      "safePhrase": "Sab theek hai, main ghar pahunch gayi",
-      "safePin": "1234",
-      "language": "hi-IN",
-      "trustedContacts": [
-        { "id": "1", "name": "Maa (Mother)", "phone": "+91 98231 00000", "relation": "Mother" },
-        { "id": "2", "name": "Aarav Sharma", "phone": "+91 97120 11111", "relation": "Brother" }
-      ],
-      "privacyConsentGiven": true,
-      "createdAt": "2026-01-15T10:00:00.000Z"
-    }
-  ],
+  "users": [],
   "incidents": [],
   "evidenceClips": []
 }

@@ -132,10 +132,7 @@ export function App() {
 
   // User-specific Trusted Contacts
   const [trustedContacts, setTrustedContacts] = useState<TrustedContact[]>(
-    currentUser?.trustedContacts || [
-      { id: '1', name: 'Maa', phone: '+91 98231 XXXXX', relation: 'Mother' },
-      { id: '2', name: 'Aarav', phone: '+91 97120 XXXXX', relation: 'Brother / Emergency Contact' },
-    ]
+    currentUser?.trustedContacts || []
   );
 
   // Transcripts & Incident Logs per User
@@ -183,6 +180,9 @@ export function App() {
       // Load persistent incident history for this user
       const userIncidents = storageService.getIncidents(currentUser.id);
       setIncidentLogs(userIncidents);
+    } else {
+      // First-time or logged-out visitor: prompt to Sign Up / Log In
+      setIsAuthModalOpen(true);
     }
   }, [currentUser]);
 
@@ -337,7 +337,9 @@ export function App() {
   const handleLogout = () => {
     storageService.logout();
     setCurrentUser(null);
+    setTrustedContacts([]);
     setIncidentLogs([]);
+    setIsAuthModalOpen(true);
   };
 
   // DPDP One-Tap Erase All Data Handler
