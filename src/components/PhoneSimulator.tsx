@@ -87,6 +87,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
   const [currentDate, setCurrentDate] = useState('');
   const [micStatus, setMicStatus] = useState<'STANDBY' | 'LISTENING' | 'ERROR' | 'UNSUPPORTED'>('STANDBY');
   const [phraseStrength, setPhraseStrength] = useState<PhraseStrengthResult | null>(null);
+  const [isBlackoutMode, setIsBlackoutMode] = useState(false);
 
   // Contact add drawer state
   const [showAddContact, setShowAddContact] = useState(false);
@@ -95,6 +96,10 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
   const [newContactRelation, setNewContactRelation] = useState('Family');
 
   const preBufferTimerRef = useRef<number | null>(null);
+  const recordingTimerIdRef = useRef<number | null>(null);
+  const recordingTimeoutRef = useRef<number | null>(null);
+  const recordingStartTimeRef = useRef<number>(0);
+  const currentTriggerTranscriptRef = useRef<string>('');
 
   // Keep clock updated for realistic lock screen
   useEffect(() => {
@@ -134,6 +139,8 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
       return;
     }
     isRecordingLockedRef.current = true;
+    currentTriggerTranscriptRef.current = triggerTranscript;
+    recordingStartTimeRef.current = Date.now();
 
     triggerEmergency('VOICE_PHRASE', triggerTranscript, score);
 
@@ -145,16 +152,22 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
     audioEngine.startVoiceRecording().then((recStarted) => {
       if (recStarted) {
         let secondsLeft = 30;
-        const timerId = setInterval(() => {
+        const timerId = window.setInterval(() => {
           secondsLeft -= 1;
           if (onRecordingCountdown) onRecordingCountdown(secondsLeft > 0 ? secondsLeft : null);
           if (secondsLeft <= 0) {
             clearInterval(timerId);
+            recordingTimerIdRef.current = null;
           }
         }, 1000);
+        recordingTimerIdRef.current = timerId;
 
-        setTimeout(async () => {
-          clearInterval(timerId);
+        recordingTimeoutRef.current = window.setTimeout(async () => {
+          if (recordingTimerIdRef.current) {
+            clearInterval(recordingTimerIdRef.current);
+            recordingTimerIdRef.current = null;
+          }
+          recordingTimeoutRef.current = null;
           if (onRecordingCountdown) onRecordingCountdown(null);
           const full30sRec = await audioEngine.stopVoiceRecording(30);
           if (full30sRec && onEvidenceRecorded) {
@@ -170,6 +183,29 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
       console.warn('Auto 30s voice recording error:', e);
       isRecordingLockedRef.current = false;
     });
+  };
+
+  // Demo Video Fast-Forward: Finish recording immediately and dispatch without waiting 30s
+  const handleFastForwardRecording = async () => {
+    if (recordingTimerIdRef.current) {
+      clearInterval(recordingTimerIdRef.current);
+      recordingTimerIdRef.current = null;
+    }
+    if (recordingTimeoutRef.current) {
+      clearTimeout(recordingTimeoutRef.current);
+      recordingTimeoutRef.current = null;
+    }
+    if (onRecordingCountdown) onRecordingCountdown(null);
+
+    const elapsed = Math.max(2, Math.round((Date.now() - recordingStartTimeRef.current) / 1000));
+    const rec = await audioEngine.stopVoiceRecording(elapsed);
+    if (rec && onEvidenceRecorded) {
+      onEvidenceRecorded(
+        rec.blob,
+        rec.durationSec,
+        `${currentTriggerTranscriptRef.current || secretPhrase} (Post-Trigger Ambient Evidence)`
+      );
+    }
   };
 
   useEffect(() => {
@@ -308,6 +344,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
     });
     setShieldState('ARMED_CAMOUFLAGE');
     setActiveTab('CAMOUFLAGE');
+    setIsBlackoutMode(true);
 
     const confirmationText =
       'Aapka secret phrase save ho gaya hai. Bina kisi awaaz ya screen light ke aapke family contacts ko live location aur audio chala jayega.';
@@ -375,12 +412,12 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
       setLastMatchScore(match.score);
       setShieldState('PRE_BUFFER');
     } else if (type === 3) {
-      const sample = secretPhrase || 'Haan papa, laal wali chabi table pe rakhi hai';
+      const sample = secretPhrase || 'Papa, laal wali chabi table pe rakhi hai';
       setLiveHeardText(sample);
       onTranscriptRecorded(sample, true);
       const match = evaluateSecretPhraseMatch(sample, secretPhrase);
       setLastMatchScore(match.score);
-      triggerEmergency('VOICE_PHRASE', sample, match.score);
+      handleTriggerWith30sAudio(sample, match.score);
     } else if (type === 4) {
       onTranscriptRecorded('⚡ [ACOUSTIC CRASH SPIKE: 88.4 dB DETECTED]', true);
       triggerEmergency('ACOUSTIC_SPIKE', 'Acoustic scream / impact spike (>88 dB)', 0.99);
@@ -400,10 +437,10 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
             Edge Guard
           </span>
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex gap-1">
           <button
             onClick={() => setActiveTab('SETUP')}
-            className={`px-2.5 py-1 rounded text-xs transition ${
+            className={`px-2 py-1 rounded text-xs transition ${
               activeTab === 'SETUP'
                 ? 'bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 font-medium'
                 : 'text-slate-400 hover:text-slate-200'
@@ -412,14 +449,32 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
             Settings
           </button>
           <button
-            onClick={() => setActiveTab('CAMOUFLAGE')}
-            className={`px-2.5 py-1 rounded text-xs transition ${
-              activeTab === 'CAMOUFLAGE'
+            onClick={() => {
+              setActiveTab('CAMOUFLAGE');
+              setIsBlackoutMode(false);
+            }}
+            className={`px-2 py-1 rounded text-xs transition ${
+              activeTab === 'CAMOUFLAGE' && !isBlackoutMode
                 ? 'bg-slate-800 text-slate-200 border border-slate-700 font-medium'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Stealth Screen
+            Interactive
+          </button>
+          <button
+            onClick={() => {
+              setActiveTab('CAMOUFLAGE');
+              setIsBlackoutMode(true);
+            }}
+            className={`px-2 py-1 rounded text-xs transition flex items-center gap-1 ${
+              activeTab === 'CAMOUFLAGE' && isBlackoutMode
+                ? 'bg-purple-900/60 text-purple-200 border border-purple-500/50 font-bold'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+            title="OLED Screen Off Blackout (matches video demo script)"
+          >
+            <span>🌙</span>
+            <span>Blackout</span>
           </button>
         </div>
       </div>
@@ -834,6 +889,16 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                         <span className="text-[10px] text-emerald-300 font-bold block mt-1.5">
                           ⚡ Auto-dispatching 30s audio to parents at 00:00
                         </span>
+                        {/* Demo Fast-Forward Button for Video Presentations */}
+                        <button
+                          type="button"
+                          onClick={handleFastForwardRecording}
+                          className="mt-2.5 w-full py-1.5 px-2 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[10px] rounded-xl shadow transition flex items-center justify-center gap-1.5 cursor-pointer hover:scale-102"
+                          title="Finish 30s recording immediately for fast demo presentation"
+                        >
+                          <Zap className="w-3.5 h-3.5 fill-current text-amber-300" />
+                          <span>⏩ Fast-Forward: Dispatch Evidence Now</span>
+                        </button>
                       </div>
                     ) : (
                       <div className="flex flex-col items-center opacity-70">
@@ -846,6 +911,46 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                         </span>
                       </div>
                     )}
+                  </div>
+                ) : isBlackoutMode ? (
+                  /* OLED SCREEN-OFF CAMOUFLAGE (Matches Video Demo Script 100%) */
+                  <div className="flex flex-col items-center justify-between w-full h-[380px] py-4 text-center select-none">
+                    <div className="flex flex-col items-center">
+                      <div className="w-2.5 h-2.5 rounded-full bg-emerald-500/80 shadow-[0_0_8px_#10B981] mb-2 animate-pulse" />
+                      <span className="text-[11px] font-mono text-slate-600 uppercase tracking-widest font-bold">
+                        ● OLED Stealth Guard Active
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col items-center px-4 my-auto">
+                      <p className="text-xs text-slate-500 font-medium leading-relaxed">
+                        Screen turned completely black for covert protection.
+                      </p>
+                      <p className="text-[10px] text-slate-600 mt-1">
+                        Continuous hands-free mic listening in air...
+                      </p>
+
+                      <div className="mt-3 px-3 py-1 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-rose-300 font-mono">
+                        "{secretPhrase}"
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleTriggerWith30sAudio(secretPhrase, 0.98)}
+                        className="mt-4 px-4 py-2 bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white text-xs font-bold rounded-xl shadow-lg transition flex items-center gap-1.5 cursor-pointer hover:scale-105 active:scale-95"
+                      >
+                        <Zap className="w-3.5 h-3.5 fill-current text-amber-300" />
+                        <span>Tap to Trigger Secret Phrase</span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsBlackoutMode(false)}
+                      className="text-[10px] text-slate-600 hover:text-slate-400 underline"
+                    >
+                      Show Interactive Lockscreen Controls
+                    </button>
                   </div>
                 ) : (
                   <div className="flex flex-col items-center w-full py-2 relative">
