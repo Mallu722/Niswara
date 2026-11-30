@@ -3,6 +3,7 @@
 
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import { getMessaging, getToken, onMessage, isSupported, type Messaging } from 'firebase/messaging';
+import { API_BASE } from '../config/api';
 
 export const FIREBASE_WEB_CONFIG = {
   apiKey: "AIzaSyDmdvMF9WhQ38OjsyNPSRJ2bAe8CN3o1rk",
@@ -96,7 +97,7 @@ class FcmService {
 
         // Register token with Express Backend
         try {
-          await fetch('/api/fcm/register-token', {
+          await fetch(`${API_BASE}/fcm/register-token`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -146,7 +147,7 @@ class FcmService {
     cellTower?: any;
   }): Promise<{ success: boolean; sentCount?: number; message?: string }> {
     try {
-      const res = await fetch('/api/fcm/send-emergency-alert', {
+      const res = await fetch(`${API_BASE}/fcm/send-emergency-alert`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),

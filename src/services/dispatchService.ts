@@ -1,3 +1,5 @@
+import { API_BASE } from '../config/api';
+
 /**
  * Niswara Automated Emergency Dispatch Service
  * 
@@ -173,7 +175,7 @@ class DispatchService {
     // 3. n8n WhatsApp Automated Dispatch
     if (settings.n8nWebhookUrl) {
       try {
-        const res = await fetch('/api/dispatch/n8n', {
+        const res = await fetch(`${API_BASE}/dispatch/n8n`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

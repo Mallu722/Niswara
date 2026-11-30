@@ -83,6 +83,10 @@ export function App() {
   // Shield, Alert & View Modes
   const [activeView, setActiveView] = useState<'SPLIT' | 'PHONE' | 'FAMILY'>('SPLIT');
   const [shieldState, setShieldState] = useState<ShieldState>('ARMED_CAMOUFLAGE');
+  const shieldStateRef = useRef<ShieldState>(shieldState);
+  useEffect(() => {
+    shieldStateRef.current = shieldState;
+  }, [shieldState]);
   const [selectedLanguage, setSelectedLanguage] = useState<LanguageCode>(currentUser?.language || 'hi-IN');
   const [secretPhrase, setSecretPhrase] = useState(
     currentUser?.secretPhrase || 'Papa, laal wali chabi table pe rakhi hai'
@@ -165,6 +169,7 @@ export function App() {
   // Wake Lock API ref (keeps screen on while armed — critical for real use)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const wakeLockRef = useRef<any>(null);
+  const triggerEmergencyRef = useRef<((source: TriggerSource, text?: string, confidence?: number) => void) | null>(null);
 
   // Synchronize state whenever currentUser changes (Login/Signup/Profile change)
   useEffect(() => {
@@ -222,8 +227,10 @@ export function App() {
     audioEngine.startMicrophoneMonitoring((db, isSpike) => {
       if (unmounted) return;
       setCurrentDb(db);
-      if (isSpike && shieldState !== 'EMERGENCY_TRIGGERED') {
-        triggerEmergency('ACOUSTIC_SPIKE', 'Acoustic scream / crash spike (>85 dB)', 0.98);
+      if (isSpike && shieldStateRef.current !== 'EMERGENCY_TRIGGERED') {
+        if (triggerEmergencyRef.current) {
+          triggerEmergencyRef.current('ACOUSTIC_SPIKE', 'Acoustic scream / crash spike (>85 dB)', 0.98);
+        }
       }
     });
 
@@ -231,7 +238,7 @@ export function App() {
       unmounted = true;
       audioEngine.stopMicrophoneMonitoring();
     };
-  }, [shieldState]);
+  }, []);
 
   // Handle 15-second Pre-Buffer countdown
   useEffect(() => {
@@ -292,18 +299,38 @@ export function App() {
     return () => { releaseWakeLock(); };
   }, [shieldState]);
 
-  // Update user profile persistently
+  // Update user profile persistently (supports both authenticated and guest test mode)
   const handleUpdateUser = (updates: Partial<UserProfile>) => {
+    if (updates.trustedContacts) setTrustedContacts(updates.trustedContacts);
+    if (updates.secretPhrase) setSecretPhrase(updates.secretPhrase);
+    if (updates.safePhrase) setSafePhrase(updates.safePhrase);
+    if (updates.safePin) setSafePin(updates.safePin);
+    if (updates.language) setSelectedLanguage(updates.language);
+
     if (currentUser) {
       const updated = storageService.updateCurrentUser(updates);
       if (updated) {
         setCurrentUser(updated);
-        if (updates.trustedContacts) setTrustedContacts(updates.trustedContacts);
-        if (updates.secretPhrase) setSecretPhrase(updates.secretPhrase);
-        if (updates.safePhrase) setSafePhrase(updates.safePhrase);
-        if (updates.safePin) setSafePin(updates.safePin);
-        if (updates.language) setSelectedLanguage(updates.language);
       }
+    } else {
+      // When guest updates contacts/phrase in the simulator, persist locally so emergency triggers use their phone
+      const fallbackUser: UserProfile = {
+        id: 'usr_guest',
+        name: updates.name || 'Protected Citizen',
+        email: updates.email || 'citizen@niswara.in',
+        phone: updates.phone || updates.trustedContacts?.[0]?.phone || '+91 98231 00000',
+        bloodGroup: updates.bloodGroup || 'B+',
+        emergencyNotes: updates.emergencyNotes || '',
+        secretPhrase: updates.secretPhrase || secretPhrase,
+        safePhrase: updates.safePhrase || safePhrase,
+        safePin: updates.safePin || safePin,
+        language: updates.language || selectedLanguage,
+        trustedContacts: updates.trustedContacts || trustedContacts,
+        privacyConsentGiven: true,
+        createdAt: new Date().toISOString(),
+      };
+      storageService.saveCurrentUser(fallbackUser);
+      setCurrentUser(fallbackUser);
     }
   };
 
@@ -384,11 +411,16 @@ export function App() {
       }).catch((err) => console.warn('Audio upload warning:', err));
 
       // AUTOMATICALLY DISPATCH 30-SECOND AUDIO EVIDENCE TO PARENTS' NUMBERS
-      const firstContact = currentUser?.trustedContacts?.[0];
-      if (firstContact?.phone) {
+      const targetContact = currentUser?.trustedContacts?.[0] || trustedContacts?.[0];
+      let destinationPhone = targetContact?.phone || '';
+      if ((destinationPhone.includes('XXXXX') || !destinationPhone) && currentUser?.phone && !currentUser.phone.includes('XXXXX')) {
+        destinationPhone = currentUser.phone;
+      }
+
+      if (destinationPhone) {
         dispatchService.autoDispatchEmergency({
           userName: currentUser?.name || 'Citizen',
-          userPhone: currentUser?.phone || '+91 98XXX XXXXX',
+          userPhone: currentUser?.phone || destinationPhone,
           bloodGroup: currentUser?.bloodGroup || 'B+',
           secretPhrase: `[30-SECOND AMBIENT AUDIO ATTACHED] Forensic SHA-256: ${hashHex.substring(0, 12)}... Spoken: "${snippet || 'Ambient conversation recorded'}"`,
           triggerSource: 'VOICE_PHRASE',
@@ -397,8 +429,8 @@ export function App() {
             lng: currentLocation.lng,
             address: currentLocation.address,
           },
-          contactName: firstContact.name || 'Parents / Emergency Contact',
-          contactPhone: firstContact.phone,
+          contactName: targetContact?.name || 'Parents / Emergency Contact',
+          contactPhone: destinationPhone,
           timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
         }).then((report) => {
           setLatestDispatchReport(report);
@@ -407,25 +439,33 @@ export function App() {
         // FCM Push to Parents' phone with 30s Audio Alert
         fcmService.sendEmergencyAlert({
           userName: currentUser?.name || 'Protected Citizen',
-          userPhone: currentUser?.phone || '+91 98XXX XXXXX',
+          userPhone: currentUser?.phone || destinationPhone,
           triggerText: `🎙️ 30s Ambient Audio Evidence Captured & Preserved (SHA-256: ${hashHex.substring(0, 12)}): "${snippet || 'Ambient conversation'}"`,
           location: currentLocation,
           cellTower: currentLocation.cellTower,
         });
 
-        const rawPhone = firstContact.phone.replace(/\D/g, '');
+        const rawPhone = destinationPhone.replace(/\D/g, '');
         const phoneForWa = rawPhone.startsWith('91') ? rawPhone : `91${rawPhone}`;
         const emergencyMsg = encodeURIComponent(
-          `🚨 NISWARA 30-SECOND AMBIENT AUDIO SOS 🚨\n\n${currentUser?.name || 'Protected User'} needs URGENT help!\n\n🎙️ 30s Ambient Audio Evidence Recorded & Preserved\n🛡️ Forensic SHA-256: ${hashHex.substring(0, 16)}...\n⚡ Spoken: "${snippet || 'Ambient conversation recorded'}"\n📍 Location: ${currentLocation.address || `${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}`}\n🗺️ Live Maps: https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}\n🩸 Blood Group: ${currentUser?.bloodGroup || 'B+'}\n\nCall 112 ERSS immediately! — Niswara Safety System`
+          `🚨 *NISWARA 30-SECOND AMBIENT AUDIO SOS* 🚨\n\n` +
+          `*${currentUser?.name || 'Protected User'}* needs URGENT help!\n\n` +
+          `🎙️ *30s Ambient Audio Recorded & Preserved*\n` +
+          `🛡️ *Forensic SHA-256:* ${hashHex.substring(0, 16)}...\n` +
+          `⚡ *Spoken:* "${snippet || 'Ambient conversation recorded'}"\n` +
+          `📍 *Location:* ${currentLocation.address || `${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}`}\n` +
+          `🗺️ *Live Maps:* https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}\n` +
+          `🩸 *Blood Group:* ${currentUser?.bloodGroup || 'B+'}\n\n` +
+          `Call 112 ERSS immediately! — Niswara Safety System`
         );
         const waUrl = `https://wa.me/${phoneForWa}?text=${emergencyMsg}`;
-        const smsUrl = `sms:${firstContact.phone}?body=${emergencyMsg}`;
+        const smsUrl = `sms:${destinationPhone}?body=${emergencyMsg}`;
 
         setActiveDispatchAlert({
           waUrl,
           smsUrl,
-          contactName: firstContact.name || 'Parents / Emergency Contact',
-          phone: firstContact.phone,
+          contactName: targetContact?.name || 'Parents / Emergency Contact',
+          phone: destinationPhone,
         });
       }
     } catch (e) {
@@ -521,22 +561,40 @@ export function App() {
     }
 
     // Automatic Hands-Free Dispatch to Trusted Contacts
-    const firstContact = currentUser?.trustedContacts?.[0];
-    if (firstContact?.phone) {
-      const rawPhone = firstContact.phone.replace(/\D/g, '');
-      const phoneForWa = rawPhone.startsWith('91') ? rawPhone : `91${rawPhone}`;
+    const targetContact = currentUser?.trustedContacts?.[0] || trustedContacts?.[0];
+    let destinationPhone = targetContact?.phone || '';
+    if ((destinationPhone.includes('XXXXX') || !destinationPhone) && currentUser?.phone && !currentUser.phone.includes('XXXXX')) {
+      destinationPhone = currentUser.phone;
+    }
+
+    if (destinationPhone) {
+      const cleanDigits = destinationPhone.replace(/\D/g, '');
+      const phoneForWa = cleanDigits.length === 10 ? `91${cleanDigits}` : cleanDigits;
       const emergencyMsg = encodeURIComponent(
-        `🚨 NISWARA EMERGENCY ALERT 🚨\n\n${currentUser?.name || 'User'} needs URGENT help!\n\n📍 Location: ${currentLocation.address || `${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}`}\n🗺️ Live Maps: https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}\n🩸 Blood Group: ${currentUser?.bloodGroup || 'B+'}\n⚡ Trigger: "${text || 'Emergency phrase spoken'}"\n\nCall 112 ERSS immediately! — Niswara Safety System`
+        `🚨 *NISWARA EMERGENCY SOS ALERT* 🚨\n\n` +
+        `*${currentUser?.name || 'Your family member'}* needs IMMEDIATE help!\n\n` +
+        `⚡ *Secret Trigger Spoken:* "${text || secretPhrase}"\n` +
+        `📍 *Live Location:* ${currentLocation.address || `${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}`}\n` +
+        `🗺️ *Live Google Maps:* https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}\n` +
+        `🩸 *Blood Group:* ${currentUser?.bloodGroup || 'B+'}\n\n` +
+        `Dispatched automatically by Niswara Safety Shield. Call 112 ERSS immediately!`
       );
       const waUrl = `https://wa.me/${phoneForWa}?text=${emergencyMsg}`;
-      const smsUrl = `sms:${firstContact.phone}?body=${emergencyMsg}`;
+      const smsUrl = `sms:${destinationPhone}?body=${emergencyMsg}`;
       (window as unknown as Record<string, string>).__niswaraWaLink = waUrl;
       (window as unknown as Record<string, string>).__niswaraSmsLink = smsUrl;
+
+      // Automatically launch WhatsApp directed to user's phone number
+      try {
+        window.open(waUrl, '_blank');
+      } catch (popupErr) {
+        console.warn('Auto WhatsApp popup blocked:', popupErr);
+      }
 
       // 1. Hands-Free Cloud & Gateway Auto-Dispatch (NO USER TOUCH NEEDED)
       dispatchService.autoDispatchEmergency({
         userName: currentUser?.name || 'Citizen',
-        userPhone: currentUser?.phone || '+91 98XXX XXXXX',
+        userPhone: currentUser?.phone || destinationPhone,
         bloodGroup: currentUser?.bloodGroup || 'B+',
         secretPhrase: text || secretPhrase,
         triggerSource: source,
@@ -545,8 +603,8 @@ export function App() {
           lng: currentLocation.lng,
           address: currentLocation.address,
         },
-        contactName: firstContact.name || 'Parents / Emergency Contact',
-        contactPhone: firstContact.phone,
+        contactName: targetContact?.name || 'Parents / Emergency Contact',
+        contactPhone: destinationPhone,
         timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
       }).then((report) => {
         setLatestDispatchReport(report);
@@ -556,14 +614,14 @@ export function App() {
       setActiveDispatchAlert({
         waUrl,
         smsUrl,
-        contactName: firstContact.name || 'Parents / Family Responder',
-        phone: firstContact.phone,
+        contactName: targetContact?.name || 'Parents / Family Responder',
+        phone: destinationPhone,
       });
 
       // 3. Automated Firebase Cloud Messaging (FCM) Push to all registered family devices
       fcmService.sendEmergencyAlert({
         userName: currentUser?.name || 'Protected Citizen',
-        userPhone: currentUser?.phone || '+91 98XXX XXXXX',
+        userPhone: currentUser?.phone || destinationPhone,
         triggerText: text || secretPhrase,
         location: currentLocation,
         cellTower: currentLocation.cellTower,
@@ -591,6 +649,10 @@ export function App() {
     setIncidentLogs(updatedList);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shieldState, currentUser, currentLocation, currentDb, secretPhrase]);
+
+  useEffect(() => {
+    triggerEmergencyRef.current = triggerEmergency;
+  }, [triggerEmergency]);
 
   // Resolve Emergency Action
   const resolveEmergency = () => {
@@ -705,10 +767,10 @@ export function App() {
                 href={activeDispatchAlert.waUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 bg-[#25D366] hover:bg-[#20ba59] text-white font-extrabold rounded-xl text-xs shadow-lg flex items-center gap-1.5 transition"
-                title="Direct WhatsApp link"
+                className="px-3.5 py-2 bg-[#25D366] hover:bg-[#20ba59] text-white font-extrabold rounded-xl text-xs shadow-lg shadow-emerald-950/40 flex items-center gap-1.5 transition hover:scale-105 active:scale-95 animate-pulse cursor-pointer"
+                title={`Open WhatsApp directly for ${activeDispatchAlert.phone}`}
               >
-                <span>💬 WhatsApp Backup</span>
+                <span>💬 Open WhatsApp SOS ({activeDispatchAlert.phone})</span>
               </a>
               <a
                 href={activeDispatchAlert.smsUrl}

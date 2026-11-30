@@ -596,21 +596,25 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                         {/* Direct WhatsApp Evidence Dispatch for Parents */}
                         {(() => {
                           const firstContact = trustedContacts[0];
-                          const targetPhone = firstContact?.phone ? firstContact.phone.replace(/[^0-9]/g, '') : '919823100000';
+                          let destination = firstContact?.phone || '';
+                          if ((destination.includes('XXXXX') || !destination) && currentUser?.phone && !currentUser.phone.includes('XXXXX')) {
+                            destination = currentUser.phone;
+                          }
+                          const targetPhone = destination ? destination.replace(/[^0-9]/g, '') : '919823100000';
                           const phoneForWa = targetPhone.length === 10 ? `91${targetPhone}` : targetPhone;
                           const waMsg = encodeURIComponent(
-                            `🚨 NISWARA 30-SECOND AMBIENT AUDIO SOS 🚨\n\nVictim: ${currentUser?.name || 'Protected User'}\n\n🎙️ 30s Audio Evidence Captured: "${clip.transcriptSnippet || 'Emergency ambient audio'}"\n⏱️ Duration: ${clip.duration}\n🛡️ Forensic SHA-256: ${clip.sha256Prefix}...\n📍 Location: ${currentLocation.address || `${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}`}\n🗺️ Google Maps: https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}\n🩸 Blood Group: ${currentUser?.bloodGroup || 'B+'}\n\nDispatched automatically to parents. Call 112 ERSS!`
+                            `🚨 *NISWARA 30-SECOND AMBIENT AUDIO SOS* 🚨\n\nVictim: *${currentUser?.name || 'Protected User'}*\n\n🎙️ *30s Audio Evidence Captured:* "${clip.transcriptSnippet || 'Emergency ambient audio'}"\n⏱️ Duration: ${clip.duration}\n🛡️ Forensic SHA-256: ${clip.sha256Prefix}...\n📍 Location: ${currentLocation.address || `${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}`}\n🗺️ Google Maps: https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}\n🩸 Blood Group: ${currentUser?.bloodGroup || 'B+'}\n\nDispatched automatically to parents. Call 112 ERSS immediately!`
                           );
                           return (
                             <a
                               href={`https://wa.me/${phoneForWa}?text=${waMsg}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="p-1 px-2 bg-[#25D366]/20 hover:bg-[#25D366] text-[#25D366] hover:text-white rounded-lg transition text-[10px] font-bold flex items-center gap-1 shadow-sm"
-                              title="Send this 30s audio evidence to parents via WhatsApp"
+                              className="p-1 px-2.5 bg-[#25D366]/20 hover:bg-[#25D366] text-[#25D366] hover:text-white rounded-lg transition text-[10px] font-bold flex items-center gap-1 shadow-sm"
+                              title={`Send this 30s audio evidence to ${destination || 'parents'} via WhatsApp`}
                             >
                               <MessageCircle className="w-3.5 h-3.5 fill-current" />
-                              <span className="hidden sm:inline">WhatsApp</span>
+                              <span>WhatsApp</span>
                             </a>
                           );
                         })()}

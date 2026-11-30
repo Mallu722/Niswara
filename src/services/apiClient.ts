@@ -6,6 +6,7 @@
 import type { UserProfile } from '../types';
 import { storageService } from './storageService';
 import { fetchNearestCellTower, type CellTowerData } from './cellTowerService';
+import { API_BASE } from '../config/api';
 
 export interface AuthResponse {
   user: UserProfile;
@@ -13,7 +14,7 @@ export interface AuthResponse {
 }
 
 export class ApiClient {
-  private baseUrl: string = '/api';
+  private baseUrl: string = API_BASE;
 
   async register(profile: Partial<UserProfile> & { password?: string }): Promise<AuthResponse> {
     try {

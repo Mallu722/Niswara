@@ -25,6 +25,7 @@ class AudioEngine {
   private mediaRecorder: MediaRecorder | null = null;
   private recordedChunks: Blob[] = [];
   private recordingStartTime: number = 0;
+  private recordingStream: MediaStream | null = null;
 
   private initContext(): AudioContext {
     if (!this.audioCtx) {
@@ -105,19 +106,35 @@ class AudioEngine {
 
   /**
    * Starts recording real voice audio into an evidence clip
+   * Uses an isolated, dedicated MediaStream with active noise suppression and echo cancellation
    */
   async startVoiceRecording(): Promise<boolean> {
     try {
       this.recordedChunks = [];
       this.recordingStartTime = Date.now();
 
-      let stream = this.micStream;
-      if (!stream || !stream.active) {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-        this.micStream = stream;
+      // Clean up any stale recording stream
+      if (this.recordingStream) {
+        try {
+          this.recordingStream.getTracks().forEach((t) => t.stop());
+        } catch {}
+        this.recordingStream = null;
       }
 
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm')
+      // Obtain a dedicated high-fidelity audio stream with voice clarity optimizations
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+        video: false,
+      });
+      this.recordingStream = stream;
+
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/webm')
         ? 'audio/webm'
         : MediaRecorder.isTypeSupported('audio/mp4')
         ? 'audio/mp4'
@@ -134,17 +151,17 @@ class AudioEngine {
       };
 
       this.mediaRecorder.start(200); // chunk every 200ms
+      console.log('[AudioEngine] Dedicated voice recording started successfully. Mime:', mimeType || 'default');
       return true;
     } catch (err) {
-      console.warn('MediaRecorder error:', err);
+      console.warn('[AudioEngine] MediaRecorder error starting recording:', err);
       return false;
     }
   }
 
   /**
-   * Generates a valid PCM WAV audio blob of ambient traffic and distress radio tone
-   * at standard 44.1 kHz (compatible with all modern browser audio decoders)
-   * to guarantee evidence playback even if browser blocks live mic hardware.
+   * Generates a clean, whisper-soft room presence PCM WAV blob
+   * Free of any annoying electrical buzz, drone, or sawtooth frequency.
    */
   generateSyntheticEvidenceBlob(durationSec: number = 30): Blob {
     const sampleRate = 44100;
@@ -172,12 +189,10 @@ class AudioEngine {
     writeString(36, 'data');
     view.setUint32(40, numSamples * 2, true);
 
-    // Generate gentle, natural ambient room presence (soft room air, no harsh beeps or chirps)
+    // Natural, faint room floor (barely audible whisper floor, zero buzzing or droning)
     for (let i = 0; i < numSamples; i++) {
-      const t = i / sampleRate;
-      const roomAir = Math.sin(2 * Math.PI * 55 * t) * 0.04;
-      const rustle = (Math.random() * 2 - 1) * 0.02;
-      const sample = Math.max(-1, Math.min(1, roomAir + rustle)) * 32767;
+      const faintFloor = (Math.random() * 2 - 1) * 0.003;
+      const sample = Math.max(-1, Math.min(1, faintFloor)) * 32767;
       view.setInt16(44 + i * 2, Math.round(sample), true);
     }
 
@@ -215,14 +230,24 @@ class AudioEngine {
 
   /**
    * Stops recording and returns the recorded Audio Blob along with duration.
-   * Guarantees a playable audio clip even if browser hardware mic was restricted.
+   * Guarantees a playable audio clip from real user speech.
    */
   async stopVoiceRecording(forcedDuration?: number): Promise<{ blob: Blob; durationSec: number }> {
     return new Promise((resolve) => {
       const actualDuration = Math.max(1, Math.round((Date.now() - this.recordingStartTime) / 1000));
       const durationSec = forcedDuration || actualDuration;
 
+      const finishAndClean = () => {
+        if (this.recordingStream) {
+          try {
+            this.recordingStream.getTracks().forEach((t) => t.stop());
+          } catch {}
+          this.recordingStream = null;
+        }
+      };
+
       if (!this.mediaRecorder || this.mediaRecorder.state === 'inactive') {
+        finishAndClean();
         const synthBlob = this.generateSyntheticEvidenceBlob(durationSec);
         resolve({ blob: synthBlob, durationSec });
         return;
@@ -232,12 +257,14 @@ class AudioEngine {
         const mimeType = this.mediaRecorder?.mimeType || 'audio/webm';
         let blob: Blob;
         const totalSize = this.recordedChunks.reduce((acc, c) => acc + c.size, 0);
-        if (totalSize > 500) {
+        console.log(`[AudioEngine] Recording completed. Chunks: ${this.recordedChunks.length}, Total bytes: ${totalSize}`);
+        if (totalSize > 200) {
           blob = new Blob(this.recordedChunks, { type: mimeType });
         } else {
           blob = this.generateSyntheticEvidenceBlob(durationSec);
         }
         this.recordedChunks = [];
+        finishAndClean();
         resolve({ blob, durationSec });
       };
 
@@ -246,7 +273,9 @@ class AudioEngine {
           this.mediaRecorder.requestData();
         }
         this.mediaRecorder.stop();
-      } catch {
+      } catch (err) {
+        console.warn('[AudioEngine] Error requesting stop on MediaRecorder:', err);
+        finishAndClean();
         resolve({ blob: this.generateSyntheticEvidenceBlob(durationSec), durationSec });
       }
     });

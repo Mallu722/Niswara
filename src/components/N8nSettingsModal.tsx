@@ -8,6 +8,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { dispatchService } from '../services/dispatchService';
+import { API_BASE } from '../config/api';
 
 interface N8nSettingsModalProps {
   isOpen: boolean;
@@ -49,7 +50,7 @@ export const N8nSettingsModal: React.FC<N8nSettingsModalProps> = ({ isOpen, onCl
 
     setTestStatus({ loading: true });
     try {
-      const res = await fetch('/api/dispatch/n8n', {
+      const res = await fetch(`${API_BASE}/dispatch/n8n`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -97,7 +98,7 @@ export const N8nSettingsModal: React.FC<N8nSettingsModalProps> = ({ isOpen, onCl
   };
 
   const handleDownloadWorkflow = () => {
-    window.open('/api/dispatch/n8n-workflow-download', '_blank');
+    window.open(`${API_BASE}/dispatch/n8n-workflow-download`, '_blank');
   };
 
   return (

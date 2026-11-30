@@ -7,6 +7,8 @@
  * can immediately initiate tower-dump CDR correlation.
  */
 
+import { API_BASE } from '../config/api';
+
 export interface CellTowerData {
   cellId: number;
   locationAreaCode: number;
@@ -26,7 +28,7 @@ export interface CellTowerData {
 
 export async function fetchNearestCellTower(lat: number, lng: number): Promise<CellTowerData> {
   try {
-    const res = await fetch('/api/telemetry/cell-tower', {
+    const res = await fetch(`${API_BASE}/telemetry/cell-tower`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ lat, lng }),
