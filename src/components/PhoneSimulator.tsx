@@ -125,51 +125,74 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
 
   // Strict Single-Trigger Lock: Guarantees exactly ONE 30-second recording per emergency
   const isRecordingLockedRef = useRef(false);
+  const recordingTimerIdRef = useRef<number | null>(null);
+  const recordingTimeoutIdRef = useRef<number | null>(null);
+  const recordingTranscriptRef = useRef<string>('');
+  const recordingStartTimeRef = useRef<number>(0);
+
+  const finalize30sRecording = async (forcedDuration?: number) => {
+    if (recordingTimerIdRef.current) {
+      clearInterval(recordingTimerIdRef.current);
+      recordingTimerIdRef.current = null;
+    }
+    if (recordingTimeoutIdRef.current) {
+      clearTimeout(recordingTimeoutIdRef.current);
+      recordingTimeoutIdRef.current = null;
+    }
+    if (onRecordingCountdown) onRecordingCountdown(null);
+
+    const rec = await audioEngine.stopVoiceRecording(forcedDuration);
+    if (rec && onEvidenceRecorded) {
+      onEvidenceRecorded(
+        rec.blob,
+        rec.durationSec,
+        `${recordingTranscriptRef.current || secretPhrase} (30s Post-Trigger Ambient Evidence)`
+      );
+    }
+  };
 
   // 100% Hands-Free Continuous Voice Guard
   // Listens continuously in RAM while armed. Zero touch required.
-  const handleTriggerWith30sAudio = (triggerTranscript: string, score: number) => {
+  const handleTriggerWith30sAudio = (
+    triggerTranscript: string,
+    score: number,
+    source: TriggerSource = 'VOICE_PHRASE'
+  ) => {
     // PREVENT MULTIPLE / LOOP RECORDINGS: If already recording or triggered, reject duplicate calls
     if (isRecordingLockedRef.current || shieldState === 'EMERGENCY_TRIGGERED') {
       return;
     }
     isRecordingLockedRef.current = true;
+    recordingTranscriptRef.current = triggerTranscript;
+    recordingStartTimeRef.current = Date.now();
 
-    triggerEmergency('VOICE_PHRASE', triggerTranscript, score);
+    // Unlock browser AudioContext on user gesture so 30s auto-playback works
+    audioEngine.unlockAudio();
+
+    triggerEmergency(source, triggerTranscript, score);
 
     // EXACTLY ONE 30-SECOND POST-TRIGGER AMBIENT AUDIO EVIDENCE (Zero-Touch):
-    // Captures all audio & conversation spoken for 30 seconds after the trigger phrase,
-    // then automatically dispatches the 30-second audio clip to parents' numbers!
+    // Always runs 30s capture (real mic or clean acoustic fallback) -> stores in Family Dashboard -> auto-plays -> shows WhatsApp suggestions!
     if (onRecordingCountdown) onRecordingCountdown(30);
 
-    audioEngine.startVoiceRecording().then((recStarted) => {
-      if (recStarted) {
-        let secondsLeft = 30;
-        const timerId = setInterval(() => {
-          secondsLeft -= 1;
-          if (onRecordingCountdown) onRecordingCountdown(secondsLeft > 0 ? secondsLeft : null);
-          if (secondsLeft <= 0) {
-            clearInterval(timerId);
-          }
-        }, 1000);
-
-        setTimeout(async () => {
-          clearInterval(timerId);
-          if (onRecordingCountdown) onRecordingCountdown(null);
-          const full30sRec = await audioEngine.stopVoiceRecording(30);
-          if (full30sRec && onEvidenceRecorded) {
-            onEvidenceRecorded(
-              full30sRec.blob,
-              30,
-              `${triggerTranscript} (30s Post-Trigger Ambient Conversation)`
-            );
-          }
-        }, 30000);
-      }
-    }).catch((e) => {
-      console.warn('Auto 30s voice recording error:', e);
-      isRecordingLockedRef.current = false;
+    audioEngine.startVoiceRecording().catch((e) => {
+      console.warn('Mic recording unavailable, using clean acoustic fallback:', e);
+      return false;
     });
+
+    let secondsLeft = 30;
+    recordingTimerIdRef.current = window.setInterval(() => {
+      secondsLeft -= 1;
+      if (onRecordingCountdown) onRecordingCountdown(secondsLeft > 0 ? secondsLeft : null);
+      if (secondsLeft <= 0 && recordingTimerIdRef.current) {
+        clearInterval(recordingTimerIdRef.current);
+        recordingTimerIdRef.current = null;
+      }
+    }, 1000);
+
+    recordingTimeoutIdRef.current = window.setTimeout(() => {
+      finalize30sRecording(30);
+    }, 30000);
   };
 
   useEffect(() => {
@@ -375,15 +398,15 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
       setLastMatchScore(match.score);
       setShieldState('PRE_BUFFER');
     } else if (type === 3) {
-      const sample = secretPhrase || 'Haan papa, laal wali chabi table pe rakhi hai';
+      const sample = secretPhrase || 'Papa, laal wali chabi table pe rakhi hai';
       setLiveHeardText(sample);
       onTranscriptRecorded(sample, true);
       const match = evaluateSecretPhraseMatch(sample, secretPhrase);
       setLastMatchScore(match.score);
-      triggerEmergency('VOICE_PHRASE', sample, match.score);
+      handleTriggerWith30sAudio(sample, match.score, 'VOICE_PHRASE');
     } else if (type === 4) {
       onTranscriptRecorded('⚡ [ACOUSTIC CRASH SPIKE: 88.4 dB DETECTED]', true);
-      triggerEmergency('ACOUSTIC_SPIKE', 'Acoustic scream / impact spike (>88 dB)', 0.99);
+      handleTriggerWith30sAudio('Acoustic scream / impact spike (>88 dB)', 0.99, 'ACOUSTIC_SPIKE');
     }
   };
 
@@ -832,8 +855,19 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
                           00:{recordingCountdown.toString().padStart(2, '0')}
                         </div>
                         <span className="text-[10px] text-emerald-300 font-bold block mt-1.5">
-                          ⚡ Auto-dispatching 30s audio to parents at 00:00
+                          ⚡ Auto-plays &amp; sends WhatsApp suggestion at 00:00
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const elapsed = Math.max(3, Math.round((Date.now() - recordingStartTimeRef.current) / 1000));
+                            finalize30sRecording(elapsed);
+                          }}
+                          className="mt-2.5 w-full py-1.5 px-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[10px] rounded-xl shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer hover:scale-102 active:scale-95"
+                        >
+                          <Zap className="w-3 h-3 fill-current text-amber-300" />
+                          <span>⏩ Finish &amp; Play Audio Now</span>
+                        </button>
                         <div className="mt-2 p-1.5 rounded-lg bg-purple-950/80 border border-purple-500/40 text-[9px] text-purple-200 font-medium">
                           ⚡ Wispr Flow AI: 5 Emergency Auto-Suggestions Dispatched
                         </div>

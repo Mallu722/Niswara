@@ -26,6 +26,40 @@ class AudioEngine {
   private recordedChunks: Blob[] = [];
   private recordingStartTime: number = 0;
   private recordingStream: MediaStream | null = null;
+  private activePlaybackAudio: HTMLAudioElement | null = null;
+  private activeBufferSource: AudioBufferSourceNode | null = null;
+
+  /**
+   * Unlocks Web AudioContext on any user interaction so automatic playback
+   * after 30 seconds is never blocked by browser autoplay policies.
+   */
+  unlockAudio(): void {
+    try {
+      this.initContext();
+    } catch {
+      // Ignore if called before DOM ready
+    }
+  }
+
+  /**
+   * Stops any currently playing evidence audio clip.
+   */
+  stopActivePlayback(): void {
+    if (this.activePlaybackAudio) {
+      try {
+        this.activePlaybackAudio.pause();
+        this.activePlaybackAudio.currentTime = 0;
+      } catch {}
+      this.activePlaybackAudio = null;
+    }
+    if (this.activeBufferSource) {
+      try {
+        this.activeBufferSource.stop();
+        this.activeBufferSource.disconnect();
+      } catch {}
+      this.activeBufferSource = null;
+    }
+  }
 
   private initContext(): AudioContext {
     if (!this.audioCtx) {
@@ -213,31 +247,64 @@ class AudioEngine {
   }
 
   /**
-   * Guaranteed Web Audio player that decodes raw audio blobs directly to speakers.
-   * Eliminates HTMLAudioElement autoplay blocking and codec incompatibilities.
+   * Guaranteed audio player: tries native HTML5 Audio first (supports WebM/Opus, MP4, WAV),
+   * then falls back to Web Audio decodeAudioData. Returns whether playback started or was blocked.
    */
-  async playAudioBlob(blob: Blob, onEnd?: () => void): Promise<void> {
+  async playAudioBlob(
+    blob: Blob,
+    onEnd?: () => void
+  ): Promise<{ started: boolean; blocked: boolean }> {
+    this.stopActivePlayback();
+
+    // 1. Try HTML5 Audio first (most reliable for MediaRecorder WebM/Opus & WAV)
     try {
-      const ctx = this.initContext();
-      if (ctx.state === 'suspended') {
-        await ctx.resume();
-      }
-      const arrayBuffer = await blob.arrayBuffer();
-      // Clone arrayBuffer because decodeAudioData detaches it
-      const audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
-      const source = ctx.createBufferSource();
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(1.0, ctx.currentTime);
-      source.buffer = audioBuffer;
-      source.connect(gain);
-      gain.connect(ctx.destination);
-      source.onended = () => {
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.volume = 1.0;
+      this.activePlaybackAudio = audio;
+
+      audio.onended = () => {
+        if (this.activePlaybackAudio === audio) {
+          this.activePlaybackAudio = null;
+        }
+        URL.revokeObjectURL(url);
         if (onEnd) onEnd();
       };
-      source.start(0);
-    } catch (e) {
-      console.warn('Direct WebAudio play error, falling back to simulated chime:', e);
-      this.playEvidenceSimulation(onEnd);
+
+      await audio.play();
+      return { started: true, blocked: false };
+    } catch (htmlErr: unknown) {
+      this.activePlaybackAudio = null;
+      const errName = (htmlErr as { name?: string })?.name;
+      console.warn('HTML5 Audio auto-play attempt failed, trying WebAudio:', errName || htmlErr);
+
+      // 2. Fallback: Web Audio API decodeAudioData
+      try {
+        const ctx = this.initContext();
+        if (ctx.state === 'suspended') {
+          await ctx.resume();
+        }
+        const arrayBuffer = await blob.arrayBuffer();
+        const audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(1.0, ctx.currentTime);
+        source.buffer = audioBuffer;
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        this.activeBufferSource = source;
+        source.onended = () => {
+          if (this.activeBufferSource === source) {
+            this.activeBufferSource = null;
+          }
+          if (onEnd) onEnd();
+        };
+        source.start(0);
+        return { started: true, blocked: false };
+      } catch (webErr) {
+        console.warn('WebAudio playback blocked or unsupported:', webErr);
+        return { started: false, blocked: true };
+      }
     }
   }
 

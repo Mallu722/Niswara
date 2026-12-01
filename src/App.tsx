@@ -77,6 +77,16 @@ export function App() {
   } | null>(null);
   const [latestDispatchReport, setLatestDispatchReport] = useState<DispatchReport | null>(null);
   const [aiSuggestions, setAiSuggestions] = useState<AiEmergencySuggestion[]>([]);
+  const [autoPlayingClipId, setAutoPlayingClipId] = useState<string | null>(null);
+  const [audioPlayBlocked, setAudioPlayBlocked] = useState<boolean>(false);
+  const [postRecordingWhatsAppReady, setPostRecordingWhatsAppReady] = useState<{
+    waUrl: string;
+    smsUrl: string;
+    contactName: string;
+    phone: string;
+    sha256Prefix: string;
+    snippet: string;
+  } | null>(null);
 
   // Legal Samples for Preview
   const [previewCert, setPreviewCert] = useState<Bsa63Certificate | null>(null);
@@ -413,11 +423,22 @@ export function App() {
       setEvidenceClips((prev) => [newClip, ...prev.slice(0, 9)]);
 
       // AUTOMATIC PLAYBACK: Immediately play the 30s audio evidence so user/responders hear it automatically!
-      try {
-        audioEngine.playAudioBlob(blob);
-      } catch (playErr) {
-        console.warn('Auto audio playback error:', playErr);
-      }
+      setAutoPlayingClipId(newClip.id);
+      setAudioPlayBlocked(false);
+      audioEngine
+        .playAudioBlob(blob, () => {
+          setAutoPlayingClipId((curr) => (curr === newClip.id ? null : curr));
+        })
+        .then((res) => {
+          if (res.blocked) {
+            setAutoPlayingClipId(null);
+            setAudioPlayBlocked(true);
+          }
+        })
+        .catch(() => {
+          setAutoPlayingClipId(null);
+          setAudioPlayBlocked(true);
+        });
 
       // Upload to backend server for forensic preservation
       apiClient.uploadEvidenceAudio(blob, {
@@ -483,6 +504,34 @@ export function App() {
           smsUrl,
           contactName: targetContact?.name || 'Parents / Emergency Contact',
           phone: destinationPhone,
+        });
+
+        setPostRecordingWhatsAppReady({
+          waUrl,
+          smsUrl,
+          contactName: targetContact?.name || 'Parents / Emergency Contact',
+          phone: destinationPhone,
+          sha256Prefix: hashHex.substring(0, 12),
+          snippet: snippet || '30s Post-Trigger Ambient Evidence',
+        });
+
+        // Upgrade Wispr Flow AI suggestions with post-recording WhatsApp ready state
+        setAiSuggestions((prev) => {
+          const updated = prev.filter((s) => s.id !== 'sug-1');
+          return [
+            {
+              id: 'sug-1',
+              category: 'WHATSAPP',
+              title: '✅ 30s Audio Ready — Send WhatsApp SOS to Parents',
+              description: `30s audio clip (SHA-256: ${hashHex.substring(0, 12)}...) is stored in Family Dashboard. Tap to send live GPS + forensic message to ${targetContact?.name || destinationPhone}.`,
+              actionLabel: '💬 Send WhatsApp Message Now',
+              badge: '🎙️ 30s Audio Attached',
+              badgeColor: 'bg-[#25D366] text-white',
+              link: waUrl,
+              isAutoDispatched: true,
+            },
+            ...updated,
+          ];
         });
       }
     } catch (e) {
@@ -600,13 +649,6 @@ export function App() {
       const smsUrl = `sms:${destinationPhone}?body=${emergencyMsg}`;
       (window as unknown as Record<string, string>).__niswaraWaLink = waUrl;
       (window as unknown as Record<string, string>).__niswaraSmsLink = smsUrl;
-
-      // Automatically launch WhatsApp directed to user's phone number
-      try {
-        window.open(waUrl, '_blank');
-      } catch (popupErr) {
-        console.warn('Auto WhatsApp popup blocked:', popupErr);
-      }
 
       // 1. Hands-Free Cloud & Gateway Auto-Dispatch (NO USER TOUCH NEEDED)
       dispatchService.autoDispatchEmergency({
@@ -728,6 +770,7 @@ export function App() {
 
     const updatedList = storageService.saveIncident(newLog);
     setIncidentLogs(updatedList);
+    apiClient.saveIncident(newLog as unknown as Record<string, unknown>);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shieldState, currentUser, currentLocation, currentDb, secretPhrase]);
 
@@ -738,6 +781,10 @@ export function App() {
   // Resolve Emergency Action
   const resolveEmergency = () => {
     setShieldState('ARMED_CAMOUFLAGE');
+    setAutoPlayingClipId(null);
+    setAudioPlayBlocked(false);
+    setPostRecordingWhatsAppReady(null);
+    audioEngine.stopActivePlayback();
     confetti({
       particleCount: 80,
       spread: 70,
@@ -1024,6 +1071,9 @@ export function App() {
                   latestDispatchReport={latestDispatchReport}
                   recordingCountdown={recordingCountdown}
                   aiSuggestions={aiSuggestions}
+                  autoPlayingClipId={autoPlayingClipId}
+                  audioPlayBlocked={audioPlayBlocked}
+                  postRecordingWhatsAppReady={postRecordingWhatsAppReady}
                   onAcknowledgeRescue={handleAcknowledgeRescue}
                   onRefreshLocation={handleRefreshLocation}
                 />
@@ -1099,6 +1149,9 @@ export function App() {
                   latestDispatchReport={latestDispatchReport}
                   recordingCountdown={recordingCountdown}
                   aiSuggestions={aiSuggestions}
+                  autoPlayingClipId={autoPlayingClipId}
+                  audioPlayBlocked={audioPlayBlocked}
+                  postRecordingWhatsAppReady={postRecordingWhatsAppReady}
                   onAcknowledgeRescue={handleAcknowledgeRescue}
                   onRefreshLocation={handleRefreshLocation}
                 />

@@ -6,7 +6,7 @@ import path from 'path';
 import crypto from 'crypto';
 import multer from 'multer';
 import { fileURLToPath } from 'url';
-import { initializeApp, cert } from 'firebase-admin/app';
+import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getMessaging } from 'firebase-admin/messaging';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -19,10 +19,10 @@ const PORT = process.env.PORT || 3001;
 // FIREBASE ADMIN SDK INITIALIZATION (FCM PUSH NOTIFICATIONS)
 // ══════════════════════════════════════════════════════════
 const serviceAccountPath = path.join(__dirname, 'serviceAccountKey.json');
-let firebaseApp = null;
-let messaging = null;
+let firebaseApp = getApps().length ? getApps()[0] : null;
+let messaging = firebaseApp ? getMessaging(firebaseApp) : null;
 
-if (process.env.FIREBASE_SERVICE_ACCOUNT) {
+if (!firebaseApp && process.env.FIREBASE_SERVICE_ACCOUNT) {
   try {
     const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
     firebaseApp = initializeApp({
@@ -33,7 +33,7 @@ if (process.env.FIREBASE_SERVICE_ACCOUNT) {
   } catch (err) {
     console.error('[FCM] Error initializing Firebase Admin from FIREBASE_SERVICE_ACCOUNT env:', err.message);
   }
-} else if (fs.existsSync(serviceAccountPath)) {
+} else if (!firebaseApp && fs.existsSync(serviceAccountPath)) {
   try {
     const serviceAccount = JSON.parse(fs.readFileSync(serviceAccountPath, 'utf-8'));
     firebaseApp = initializeApp({
@@ -44,12 +44,13 @@ if (process.env.FIREBASE_SERVICE_ACCOUNT) {
   } catch (err) {
     console.error('[FCM] Error initializing Firebase Admin:', err.message);
   }
-} else {
+} else if (!firebaseApp) {
   console.warn('[FCM] serviceAccountKey.json not found in server directory or FIREBASE_SERVICE_ACCOUNT env.');
 }
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
 const isVercel = Boolean(process.env.VERCEL);
 const BASE_DIR = isVercel ? os.tmpdir() : __dirname;
@@ -71,17 +72,26 @@ const storage = multer.diskStorage({
     cb(null, `evidence-${Date.now()}-${crypto.randomBytes(4).toString('hex')}${ext}`);
   },
 });
-const upload = multer({ storage });
+const upload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
 
 function readDatabase() {
   try {
     if (!fs.existsSync(DATA_FILE)) {
-      return { users: [], incidents: [], evidenceClips: [] };
+      return { users: [], incidents: [], evidenceClips: [], fcmTokens: [] };
     }
     const raw = fs.readFileSync(DATA_FILE, 'utf-8');
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    return {
+      users: Array.isArray(parsed.users) ? parsed.users : [],
+      incidents: Array.isArray(parsed.incidents) ? parsed.incidents : [],
+      evidenceClips: Array.isArray(parsed.evidenceClips) ? parsed.evidenceClips : [],
+      fcmTokens: Array.isArray(parsed.fcmTokens) ? parsed.fcmTokens : [],
+    };
   } catch {
-    return { users: [], incidents: [], evidenceClips: [] };
+    return { users: [], incidents: [], evidenceClips: [], fcmTokens: [] };
   }
 }
 
@@ -241,14 +251,31 @@ app.get('/api/evidence/file/:filename', (req, res) => {
 
 // Save incident log
 app.post('/api/incidents', (req, res) => {
-  const incident = req.body;
-  if (!incident || !incident.id) {
-    return res.status(400).json({ error: 'Invalid incident payload' });
+  try {
+    const incident = req.body;
+    if (!incident || !incident.id) {
+      return res.status(400).json({ error: 'Invalid incident payload' });
+    }
+    const db = readDatabase();
+    db.incidents.unshift(incident);
+    db.incidents = db.incidents.slice(0, 100);
+    writeDatabase(db);
+    return res.status(201).json({ incident });
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to save incident', details: err.message });
   }
+});
+
+// List recent incidents
+app.get('/api/incidents', (_req, res) => {
   const db = readDatabase();
-  db.incidents.unshift(incident);
-  writeDatabase(db);
-  return res.status(201).json({ incident });
+  return res.json({ incidents: db.incidents.slice(0, 50) });
+});
+
+// List recent evidence clips
+app.get('/api/evidence', (_req, res) => {
+  const db = readDatabase();
+  return res.json({ evidenceClips: db.evidenceClips.slice(0, 30) });
 });
 
 // ══════════════════════════════════════════════════════════
@@ -439,6 +466,15 @@ app.post('/api/dispatch/n8n', async (req, res) => {
       details: error.message,
     });
   }
+});
+
+// Global JSON error handler (prevents HTML 500 responses on multer/body errors)
+app.use((err, _req, res, _next) => {
+  console.error('[Backend Error]:', err);
+  res.status(err.status || 500).json({
+    error: err.message || 'Internal server error',
+    ok: false,
+  });
 });
 
 if (!process.env.VERCEL) {

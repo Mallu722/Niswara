@@ -38,6 +38,16 @@ interface FamilyDashboardProps {
   latestDispatchReport?: DispatchReport | null;
   recordingCountdown?: number | null;
   aiSuggestions?: AiEmergencySuggestion[];
+  autoPlayingClipId?: string | null;
+  audioPlayBlocked?: boolean;
+  postRecordingWhatsAppReady?: {
+    waUrl: string;
+    smsUrl: string;
+    contactName: string;
+    phone: string;
+    sha256Prefix: string;
+    snippet: string;
+  } | null;
   onAcknowledgeRescue: () => void;
   onRefreshLocation: () => void;
 }
@@ -53,6 +63,9 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   latestDispatchReport,
   recordingCountdown,
   aiSuggestions,
+  autoPlayingClipId,
+  audioPlayBlocked,
+  postRecordingWhatsAppReady,
   onAcknowledgeRescue,
   onRefreshLocation,
 }) => {
@@ -106,6 +119,13 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   useEffect(() => {
     transcriptsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [transcripts]);
+
+  // Sync visual play state with automatic post-recording audio playback
+  useEffect(() => {
+    if (autoPlayingClipId) {
+      setIsPlayingClip(autoPlayingClipId);
+    }
+  }, [autoPlayingClipId]);
 
   const latestIncident = incidentLogs[0];
   const isEmergency = shieldState === 'EMERGENCY_TRIGGERED';
@@ -202,6 +222,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
 
   const handlePlayClip = (clip: EvidenceClip) => {
     if (isPlayingClip === clip.id) {
+      audioEngine.stopActivePlayback();
       if (activeAudioRef.current) {
         activeAudioRef.current.pause();
         activeAudioRef.current.currentTime = 0;
@@ -209,6 +230,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
       }
       setIsPlayingClip(null);
     } else {
+      audioEngine.stopActivePlayback();
       if (activeAudioRef.current) {
         activeAudioRef.current.pause();
         activeAudioRef.current = null;
@@ -248,6 +270,8 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
             }
           });
         }
+      } else if (clip.audioBlob) {
+        audioEngine.playAudioBlob(clip.audioBlob, () => setIsPlayingClip(null));
       } else {
         setIsPlayingClip(null);
       }
@@ -461,7 +485,7 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
 
       {/* WISPR FLOW AI VOICE TRIGGER ANALYSIS & AUTOMATIC ACTION SUGGESTIONS */}
       {isEmergency && (
-        <div className="mb-4 p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-purple-950/90 via-slate-900 to-rose-950/80 border-2 border-purple-500/60 shadow-2xl animate-fade-in">
+        <div className="mb-4 p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-purple-950/90 via-slate-900 to-rose-950/80 border-2 border-purple-500/60 shadow-2xl animate-fade-in-up">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-purple-500/30">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-purple-600 via-rose-500 to-amber-500 flex items-center justify-center text-white shadow-lg shadow-purple-950/50 animate-pulse shrink-0">
@@ -712,22 +736,68 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                 </div>
               </div>
             ) : isEmergency ? (
-              <div className="flex items-center justify-between p-2 rounded-xl bg-red-950/40 border border-red-500/40 text-xs">
+              <div className="flex items-center justify-between p-2 rounded-xl bg-red-950/40 border border-red-500/40 text-xs animate-fade-in-up">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
                   <span className="font-bold text-red-200 text-[11px]">
-                    Ambient Audio Stream Active
+                    {autoPlayingClipId
+                      ? '🔊 Auto-Playing 30s Recorded Audio...'
+                      : 'Ambient Audio Stream Stored & Ready'}
                   </span>
                 </div>
                 <span className="text-[10px] text-emerald-300/90 font-mono hidden sm:inline">
-                  ✓ 30s Audio Evidence Dispatched to Parents
+                  ✓ 30s Audio Evidence Saved to Dashboard
                 </span>
               </div>
             ) : null}
 
+            {/* POST-RECORDING WHATSAPP SENDING SUGGESTION BANNER */}
+            {postRecordingWhatsAppReady && (
+              <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-950/90 via-slate-900 to-teal-950/80 border border-emerald-500/60 shadow-xl animate-fade-in-up flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                    <span className="text-[11px] font-extrabold text-emerald-300 uppercase tracking-wide">
+                      📲 30s Audio Recorded! Ready for WhatsApp Dispatch
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-300 mt-0.5">
+                    SHA-256: <span className="font-mono text-emerald-400">{postRecordingWhatsAppReady.sha256Prefix}...</span> • Contact: <strong>{postRecordingWhatsAppReady.contactName}</strong>
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <a
+                    href={postRecordingWhatsAppReady.waUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 bg-[#25D366] hover:bg-[#20ba59] text-white font-extrabold text-[11px] rounded-xl shadow-md flex items-center gap-1.5 transition hover:scale-105 active:scale-95"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 fill-current" />
+                    <span>Send WhatsApp Now</span>
+                  </a>
+                  <a
+                    href={postRecordingWhatsAppReady.smsUrl}
+                    className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[10px] rounded-xl border border-slate-700 transition"
+                  >
+                    SMS
+                  </a>
+                </div>
+              </div>
+            )}
+
             {/* FEATURED ACTIVE AUDIO EVIDENCE PLAYER */}
             {evidenceClips.length > 0 && (
               <div className="p-3 bg-gradient-to-r from-slate-900 via-purple-950/40 to-slate-900 border border-purple-500/40 rounded-2xl mb-2 shadow-lg flex flex-col gap-2">
+                {audioPlayBlocked && (
+                  <button
+                    type="button"
+                    onClick={() => handlePlayClip(evidenceClips[0])}
+                    className="w-full py-1.5 px-3 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold flex items-center justify-center gap-1.5 animate-pulse cursor-pointer hover:bg-amber-500/30 transition"
+                  >
+                    <Volume2 className="w-3.5 h-3.5 text-amber-300" />
+                    <span>Browser muted autoplay — Tap here to hear 30s Audio</span>
+                  </button>
+                )}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <button

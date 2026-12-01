@@ -111,6 +111,18 @@ export class ApiClient {
     return {};
   }
 
+  async saveIncident(incident: Record<string, unknown>): Promise<void> {
+    try {
+      await fetch(`${this.baseUrl}/incidents`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(incident),
+      });
+    } catch {
+      // Offline-first: incident is already persisted in localStorage
+    }
+  }
+
   async getCellTower(lat: number, lng: number): Promise<CellTowerData> {
     return fetchNearestCellTower(lat, lng);
   }

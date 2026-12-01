@@ -9,12 +9,12 @@ export const Hero: React.FC<HeroProps> = ({ onTryClick }) => {
   return (
     <section className="relative pt-12 pb-14 overflow-hidden text-center">
       {/* Background ambient safety glow - gentle Rose & Amethyst */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-rose-500/10 blur-[140px] pointer-events-none rounded-full"></div>
-      <div className="absolute top-1/3 right-10 w-[350px] h-[250px] bg-purple-500/10 blur-[130px] pointer-events-none rounded-full"></div>
+      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-rose-500/10 blur-[140px] pointer-events-none rounded-full animate-pulse"></div>
+      <div className="absolute top-1/3 right-10 w-[350px] h-[250px] bg-purple-500/10 blur-[130px] pointer-events-none rounded-full animate-float-slow"></div>
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 animate-fade-in-up">
         {/* Clean Pill */}
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-950/40 border border-rose-500/30 text-xs text-rose-300 mb-6 shadow-sm">
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-950/40 border border-rose-500/30 text-xs text-rose-300 mb-6 shadow-sm animate-float-slow">
           <Shield className="w-3.5 h-3.5 text-rose-400" />
           <span className="font-semibold">Women &amp; Citizen Safety Shield</span>
         </div>

@@ -100,6 +100,51 @@
   animation: pulse-crimson 1.5s ease-in-out infinite;
 }
 
+/* Smooth entrance & floating animations */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes audioWave {
+  0%, 100% {
+    transform: scaleY(0.35);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-float-slow {
+  animation: floatSlow 4.5s ease-in-out infinite;
+}
+
+.animate-audio-wave {
+  animation: audioWave 0.9s ease-in-out infinite;
+  transform-origin: center;
+}
+
 /* ══════════════════════════════════════════════════════════
    BSA 2023 Sec 63(4) Evidence Certificate — Print Styles
    Renders a clean, court-ready document when printed / saved as PDF
