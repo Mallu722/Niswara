@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Play, Video, ExternalLink } from 'lucide-react';
+import { Play, Video } from 'lucide-react';
 
 interface DemoVideoSectionProps {
   videoUrl?: string; // Optional YouTube / MP4 video link
@@ -7,7 +7,7 @@ interface DemoVideoSectionProps {
 
 export const DemoVideoSection: React.FC<DemoVideoSectionProps> = ({ videoUrl }) => {
   const [isPlaying, setIsPlaying] = useState(false);
-  const [customUrl, setCustomUrl] = useState(videoUrl || '');
+  const [customUrl, setCustomUrl] = useState(videoUrl || '/demo-video.mp4');
   const [showUrlInput, setShowUrlInput] = useState(false);
 
   return (
@@ -22,14 +22,14 @@ export const DemoVideoSection: React.FC<DemoVideoSectionProps> = ({ videoUrl }) 
             Watch Niswara in Action
           </h2>
           <p className="mt-2.5 text-slate-400 text-xs sm:text-sm">
-            A 3-minute complete real-world demonstration: covert trigger phrase detection, anti-shutdown cell tower lock, 60s ambient threat recording, and instant police dispatch.
+            Complete real-world demonstration: covert trigger phrase detection, live GPS tracking, 30s surrounding audio recording, and instant WhatsApp SOS dispatch.
           </p>
         </div>
 
         {/* Video Player Box */}
         <div className="relative rounded-3xl overflow-hidden border border-rose-500/20 bg-slate-950/80 shadow-2xl shadow-rose-950/30 aspect-video flex items-center justify-center group">
-          {isPlaying && customUrl ? (
-            customUrl.includes('youtube.com') || customUrl.includes('youtu.be') ? (
+          {customUrl.includes('youtube.com') || customUrl.includes('youtu.be') ? (
+            isPlaying ? (
               <iframe
                 src={customUrl.replace('watch?v=', 'embed/').split('&')[0]}
                 title="Niswara Live Demo Walkthrough"
@@ -38,51 +38,24 @@ export const DemoVideoSection: React.FC<DemoVideoSectionProps> = ({ videoUrl }) 
                 allowFullScreen
               />
             ) : (
-              <video src={customUrl} controls autoPlay className="w-full h-full object-cover" />
+              <div className="absolute inset-0 bg-gradient-to-tr from-slate-950 via-purple-950/40 to-rose-950/30 flex items-center justify-center">
+                <button
+                  onClick={() => setIsPlaying(true)}
+                  className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-tr from-rose-500 to-purple-600 text-white flex items-center justify-center shadow-2xl hover:scale-110 transition cursor-pointer"
+                  title="Click to play demo video"
+                >
+                  <Play className="w-8 h-8 sm:w-10 sm:h-10 fill-current ml-1" />
+                </button>
+              </div>
             )
           ) : (
-            <>
-              {/* Sleek Thumbnail & Overlay */}
-              <div className="absolute inset-0 bg-gradient-to-tr from-slate-950 via-purple-950/40 to-rose-950/30 flex items-center justify-center">
-                <div className="absolute top-4 left-4 flex items-center gap-2 bg-black/60 backdrop-blur-md px-3 py-1 rounded-full border border-white/10 text-xs text-rose-300">
-                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
-                  <span>Official Project Walkthrough</span>
-                </div>
-
-                <div className="text-center p-6 flex flex-col items-center">
-                  <button
-                    onClick={() => {
-                      if (!customUrl) {
-                        setShowUrlInput(true);
-                      } else {
-                        setIsPlaying(true);
-                      }
-                    }}
-                    className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-tr from-rose-500 to-purple-600 text-white flex items-center justify-center shadow-2xl shadow-rose-900/60 hover:scale-110 transition duration-300 group-hover:ring-8 group-hover:ring-rose-500/20 cursor-pointer"
-                    title="Click to play demo video"
-                  >
-                    <Play className="w-8 h-8 sm:w-10 sm:h-10 fill-current ml-1" />
-                  </button>
-
-                  <h3 className="text-base sm:text-lg font-bold text-white mt-4">
-                    {customUrl ? 'Play Demo Video' : 'Add Your Walkthrough Video Here'}
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-1 max-w-md">
-                    {customUrl
-                      ? 'Click to start playback of the live demonstration'
-                      : 'Record your 2-to-3 minute pitch video and paste the YouTube or MP4 link below to embed it directly.'}
-                  </p>
-
-                  <button
-                    onClick={() => setShowUrlInput(!showUrlInput)}
-                    className="mt-3 text-[11px] text-rose-400 hover:text-rose-300 underline font-medium flex items-center gap-1"
-                  >
-                    <span>{customUrl ? 'Change Video Link' : 'Paste YouTube / Video Link'}</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </button>
-                </div>
-              </div>
-            </>
+            <video
+              src={customUrl}
+              controls
+              playsInline
+              preload="metadata"
+              className="w-full h-full object-contain bg-black"
+            />
           )}
         </div>
 
