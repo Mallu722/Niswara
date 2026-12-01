@@ -880,9 +880,9 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
               {transcripts.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center text-slate-500 py-8">
                   <Volume2 className="w-8 h-8 mb-2 opacity-30" />
-                  <p className="text-xs">Continuous speech recognition active.</p>
+                  <p className="text-xs">Silent until trigger phrase is spoken.</p>
                   <p className="text-[10px] text-slate-600 mt-1">
-                    Spoken words and threats will stream here live.
+                    Only post-trigger conversation (1–2 min) is transcribed and saved to History.
                   </p>
                 </div>
               ) : (
@@ -1048,20 +1048,25 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                   🎙️ What Was Spoken (Conversation Log)
                 </span>
                 <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1 bg-slate-950/70 p-2.5 rounded-2xl border border-slate-800">
-                  {transcripts.length === 0 ? (
-                    <p className="text-slate-500 text-[11px] italic">
-                      Trigger spoken: "{selectedIncident.triggerText}"
-                    </p>
-                  ) : (
-                    transcripts.slice(-6).map((t) => (
-                      <div key={t.id} className="text-[11px] text-slate-300 border-b border-slate-800/60 pb-1 last:border-none">
-                        <span className="font-mono text-[9px] text-slate-500 mr-1.5">[{t.timestamp}]</span>
-                        <span className={t.isThreat ? 'text-rose-300 font-semibold' : 'text-slate-200'}>
-                          "{t.text}"
-                        </span>
-                      </div>
-                    ))
-                  )}
+                  {(() => {
+                    const logItems = (selectedIncident.transcripts && selectedIncident.transcripts.length > 0)
+                      ? selectedIncident.transcripts
+                      : transcripts;
+                    return logItems.length === 0 ? (
+                      <p className="text-slate-500 text-[11px] italic">
+                        Trigger spoken: "{selectedIncident.triggerText}"
+                      </p>
+                    ) : (
+                      logItems.slice(-10).map((t) => (
+                        <div key={t.id} className="text-[11px] text-slate-300 border-b border-slate-800/60 pb-1 last:border-none">
+                          <span className="font-mono text-[9px] text-slate-500 mr-1.5">[{t.timestamp}]</span>
+                          <span className={t.isThreat ? 'text-rose-300 font-semibold' : 'text-slate-200'}>
+                            "{t.text}"
+                          </span>
+                        </div>
+                      ))
+                    );
+                  })()}
                 </div>
               </div>
 

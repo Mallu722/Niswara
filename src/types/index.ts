@@ -48,6 +48,7 @@ export interface IncidentLog {
   sha256Digest?: string;
   bsaCertificateId?: string;
   erssOfflinePayload?: string;
+  transcripts?: TranscriptItem[];
 }
 
 export interface TranscriptItem {

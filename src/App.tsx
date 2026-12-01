@@ -159,15 +159,29 @@ export function App() {
     storageService.getEvidenceClips(currentUser?.id || 'guest')
   );
 
-  // Persist transcripts whenever they update
+  // Persist transcripts & attach to active incident during 2-min post-trigger window
   useEffect(() => {
-    storageService.saveTranscripts(currentUser?.id || 'guest', transcripts);
+    const uid = currentUser?.id || 'guest';
+    storageService.saveTranscripts(uid, transcripts);
+    if (postTriggerWindowActiveRef.current && transcripts.length > 0) {
+      setIncidentLogs((prev) => {
+        if (prev.length === 0) return prev;
+        const updated = [{ ...prev[0], transcripts }, ...prev.slice(1)];
+        try {
+          localStorage.setItem(`niswara_incidents_${uid}`, JSON.stringify(updated));
+        } catch {}
+        return updated;
+      });
+    }
   }, [transcripts, currentUser]);
 
   // Pre-buffer 15-second countdown timer
   const preBufferIntervalRef = useRef<number | null>(null);
   // 1-minute popup auto-stop timer
   const popupAutoStopRef = useRef<number | null>(null);
+  // Post-trigger 2-minute transcript window (only transcribe AFTER trigger word, for 2 minutes)
+  const postTriggerWindowActiveRef = useRef<boolean>(false);
+  const postTriggerWindowTimeoutRef = useRef<number | null>(null);
   // Wake Lock API ref (keeps screen on while armed — critical for real use)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const wakeLockRef = useRef<any>(null);
@@ -531,10 +545,21 @@ export function App() {
     }
   };
 
-  // Add transcript record with robust deduplication (prevents repeated lines)
+  // Add transcript record ONLY during the 2-minute post-trigger window (zero normal chatter saved)
   const handleTranscriptRecorded = (text: string, isUser: boolean, isFinal: boolean = true) => {
     if (!text || !text.trim()) return;
     const cleanText = text.trim();
+
+    const threats = extractThreatKeywords(cleanText);
+    if (shieldState === 'PRE_BUFFER' && threats.length > 0) {
+      triggerEmergency('VOICE_PHRASE', cleanText, 0.95);
+      return;
+    }
+
+    // Do NOT transcribe or save normal conversation before trigger or after 2-min window expires
+    if (!postTriggerWindowActiveRef.current) {
+      return;
+    }
 
     setTranscripts((prev) => {
       if (prev.length > 0) {
@@ -597,11 +622,6 @@ export function App() {
 
       return [...prev.slice(-30), newItem];
     });
-
-    const threats = extractThreatKeywords(cleanText);
-    if (shieldState === 'PRE_BUFFER' && threats.length > 0) {
-      triggerEmergency('VOICE_PHRASE', cleanText, 0.95);
-    }
   };
 
   // Trigger Emergency Action
@@ -743,6 +763,32 @@ export function App() {
     ];
     setAiSuggestions(generatedSuggestions);
 
+    // Activate 2-minute (120s) post-trigger transcript capture window
+    postTriggerWindowActiveRef.current = true;
+    if (postTriggerWindowTimeoutRef.current) {
+      clearTimeout(postTriggerWindowTimeoutRef.current);
+    }
+    postTriggerWindowTimeoutRef.current = window.setTimeout(() => {
+      postTriggerWindowActiveRef.current = false;
+      postTriggerWindowTimeoutRef.current = null;
+    }, 120000);
+
+    const triggerTranscriptItem: TranscriptItem = {
+      id: `tr-trg-${Date.now()}`,
+      timestamp: new Date().toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      }),
+      text: text || secretPhrase,
+      isThreat: true,
+      threatKeywords: extractThreatKeywords(text || secretPhrase),
+      confidence: confidence || 0.95,
+      speaker: 'user',
+    };
+    setTranscripts([triggerTranscriptItem]);
+
     const newLog: IncidentLog = {
       id: `INC-${Date.now()}`,
       userId: currentUser?.id || 'guest',
@@ -758,6 +804,7 @@ export function App() {
       acousticLevel: currentDb,
       status: 'ACTIVE',
       location: currentLocation,
+      transcripts: [triggerTranscriptItem],
     };
 
     const updatedList = storageService.saveIncident(newLog);
