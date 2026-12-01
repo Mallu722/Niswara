@@ -153,7 +153,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
 
   // 100% Hands-Free Continuous Voice Guard
   // Listens continuously in RAM while armed. Zero touch required.
-  const handleTriggerWith30sAudio = (
+  const handleTriggerWith30sAudio = async (
     triggerTranscript: string,
     score: number,
     source: TriggerSource = 'VOICE_PHRASE'
@@ -171,14 +171,16 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
 
     triggerEmergency(source, triggerTranscript, score);
 
-    // EXACTLY ONE 30-SECOND POST-TRIGGER AMBIENT AUDIO EVIDENCE (Zero-Touch):
-    // Always runs 30s capture (real mic or clean acoustic fallback) -> stores in Family Dashboard -> auto-plays -> shows WhatsApp suggestions!
-    if (onRecordingCountdown) onRecordingCountdown(30);
+    // Start REAL microphone recording of surrounding voices for 30 seconds
+    const recStarted = await audioEngine.startVoiceRecording();
+    if (!recStarted) {
+      console.warn('[PhoneSimulator] Microphone permission not granted — cannot record real surrounding audio.');
+      setMicStatus('ERROR');
+      isRecordingLockedRef.current = false;
+      return;
+    }
 
-    audioEngine.startVoiceRecording().catch((e) => {
-      console.warn('Mic recording unavailable, using clean acoustic fallback:', e);
-      return false;
-    });
+    if (onRecordingCountdown) onRecordingCountdown(30);
 
     let secondsLeft = 30;
     recordingTimerIdRef.current = window.setInterval(() => {
