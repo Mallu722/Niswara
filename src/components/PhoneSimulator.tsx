@@ -208,14 +208,13 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
       const started = speechEngine.start(
         (transcript, isFinal) => {
           setLiveHeardText(transcript);
+          onTranscriptRecorded(transcript, shieldState !== 'EMERGENCY_TRIGGERED', Boolean(isFinal));
 
           if (shieldState === 'EMERGENCY_TRIGGERED') {
-            // Post-trigger window: transcribe what surrounding people say
-            onTranscriptRecorded(transcript, false, Boolean(isFinal));
             return;
           }
 
-          // Pre-trigger: evaluate silently without saving normal chatter
+          // Evaluate with Indian Phonetic Engine
           const match = evaluateSecretPhraseMatch(transcript, secretPhrase);
           setLastMatchScore(match.score);
 
@@ -252,8 +251,8 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
       speechEngine.start(
         (transcript, isFinal) => {
           setLiveHeardText(transcript);
+          onTranscriptRecorded(transcript, shieldState !== 'EMERGENCY_TRIGGERED', Boolean(isFinal));
           if (shieldState === 'EMERGENCY_TRIGGERED') {
-            onTranscriptRecorded(transcript, false, Boolean(isFinal));
             return;
           }
           const match = evaluateSecretPhraseMatch(transcript, secretPhrase);

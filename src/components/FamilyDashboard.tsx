@@ -880,9 +880,9 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
               {transcripts.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center text-slate-500 py-8">
                   <Volume2 className="w-8 h-8 mb-2 opacity-30" />
-                  <p className="text-xs">Silent until trigger phrase is spoken.</p>
+                  <p className="text-xs">Continuous speech recognition active.</p>
                   <p className="text-[10px] text-slate-600 mt-1">
-                    Only post-trigger conversation (1–2 min) is transcribed and saved to History.
+                    Spoken words and threats will stream here live.
                   </p>
                 </div>
               ) : (

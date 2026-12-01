@@ -545,7 +545,7 @@ export function App() {
     }
   };
 
-  // Add transcript record ONLY during the 2-minute post-trigger window (zero normal chatter saved)
+  // Add transcript record with robust deduplication (live situational feed)
   const handleTranscriptRecorded = (text: string, isUser: boolean, isFinal: boolean = true) => {
     if (!text || !text.trim()) return;
     const cleanText = text.trim();
@@ -553,12 +553,6 @@ export function App() {
     const threats = extractThreatKeywords(cleanText);
     if (shieldState === 'PRE_BUFFER' && threats.length > 0) {
       triggerEmergency('VOICE_PHRASE', cleanText, 0.95);
-      return;
-    }
-
-    // Do NOT transcribe or save normal conversation before trigger or after 2-min window expires
-    if (!postTriggerWindowActiveRef.current) {
-      return;
     }
 
     setTranscripts((prev) => {
