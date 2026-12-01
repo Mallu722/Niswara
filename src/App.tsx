@@ -3,8 +3,6 @@ import confetti from 'canvas-confetti';
 import {
   Shield,
   Heart,
-  GitBranch,
-  ExternalLink,
   User,
   ShieldCheck,
   FileCheck2,
@@ -1206,17 +1204,6 @@ export function App() {
             >
               BSA 63(4) Evidence Standard
             </button>
-            <span>•</span>
-            <a
-              href="https://github.com/Mallu722/niswara"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1 text-slate-300 hover:text-emerald-400 transition"
-            >
-              <GitBranch className="w-4 h-4" />
-              <span>Mallu722/niswara</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
           </div>
 
           <div className="flex items-center gap-1.5 text-slate-500 text-[11px]">
