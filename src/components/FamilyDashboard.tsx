@@ -71,11 +71,12 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   const [isPlayingClip, setIsPlayingClip] = useState<string | null>(null);
   const [showLegalModal, setShowLegalModal] = useState(false);
   const [showN8nModal, setShowN8nModal] = useState(false);
+  const [selectedIncident, setSelectedIncident] = useState<IncidentLog | null>(null);
   const [currentCert, setCurrentCert] = useState<Bsa63Certificate | null>(null);
   const [currentErssPacket, setCurrentErssPacket] = useState<Erss112DispatchPacket | null>(null);
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
 
-  const transcriptsEndRef = useRef<HTMLDivElement>(null);
+  const transcriptContainerRef = useRef<HTMLDivElement>(null);
 
   // FCM Real-Time Push Notification State
   const [isPushActive, setIsPushActive] = useState<boolean>(() => fcmService.isPushActive());
@@ -114,9 +115,12 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
     }
   };
 
-  // Auto-scroll transcript feed
+  // Auto-scroll ONLY inside the transcript box (never scrolls the main webpage)
   useEffect(() => {
-    transcriptsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = transcriptContainerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [transcripts]);
 
   // Sync visual play state with automatic post-recording audio playback
@@ -477,19 +481,29 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
         </div>
       )}
 
-      {/* LAST TRIGGER HISTORY STRIP (Persisted across reload & visible after 1-min popup stops) */}
+      {/* LAST TRIGGER HISTORY STRIP (Clickable to view full spoken transcript + audio + details) */}
       {!isEmergency && latestIncident && (
-        <div className="mb-3 px-3.5 py-2 rounded-2xl bg-slate-900/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <button
+          type="button"
+          onClick={() => setSelectedIncident(latestIncident)}
+          className="w-full mb-3 px-3.5 py-2.5 rounded-2xl bg-slate-900/75 hover:bg-slate-900 border border-slate-800 hover:border-rose-500/40 flex flex-wrap items-center justify-between gap-2 text-xs transition cursor-pointer text-left shadow-sm"
+          title="Click to view full details, spoken transcript, and recorded audio"
+        >
           <div className="flex items-center gap-2">
             <Clock className="w-3.5 h-3.5 text-rose-400 shrink-0" />
             <span className="font-semibold text-slate-300">Last Trigger:</span>
             <span className="font-bold text-white">"{latestIncident.triggerText}"</span>
             <span className="text-[10px] font-mono text-slate-400">({latestIncident.timestamp})</span>
           </div>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
-            {incidentLogs.length} Saved {incidentLogs.length === 1 ? 'Event' : 'Events'}
-          </span>
-        </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+              {incidentLogs.length} Saved {incidentLogs.length === 1 ? 'Event' : 'Events'}
+            </span>
+            <span className="text-[11px] font-bold text-rose-400 underline">
+              View Details →
+            </span>
+          </div>
+        </button>
       )}
 
       {/* DASHBOARD GRID: 2 COLUMNS (REAL GPS MAP + TRANSCRIPTS) */}
@@ -859,7 +873,10 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
             </div>
 
             {/* Scrollable Feed */}
-            <div className="flex-1 overflow-y-auto space-y-2.5 my-3 pr-1 max-h-[300px]">
+            <div
+              ref={transcriptContainerRef}
+              className="flex-1 overflow-y-auto space-y-2.5 my-3 pr-1 max-h-[300px]"
+            >
               {transcripts.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center text-slate-500 py-8">
                   <Volume2 className="w-8 h-8 mb-2 opacity-30" />
@@ -920,7 +937,6 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
                   </div>
                 ))
               )}
-              <div ref={transcriptsEndRef} />
             </div>
 
             <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
@@ -988,6 +1004,138 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
         isOpen={showN8nModal}
         onClose={() => setShowN8nModal(false)}
       />
+
+      {/* LAST TRIGGER FULL DETAILS MODAL (Spoken words + Audio recording + Location) */}
+      {selectedIncident && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-700 rounded-3xl p-5 sm:p-6 max-w-lg w-full text-slate-100 shadow-2xl animate-fade-in-up my-8">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <Clock className="w-5 h-5 text-rose-400" />
+                <div>
+                  <h3 className="font-bold text-sm text-white">Last Trigger Full Details</h3>
+                  <span className="text-[11px] text-slate-400 font-mono">
+                    {selectedIncident.timestamp} • {selectedIncident.triggerSource} • {Math.round(selectedIncident.confidenceScore * 100)}% Match
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedIncident(null)}
+                className="text-slate-400 hover:text-white text-lg w-8 h-8 rounded-full flex items-center justify-center hover:bg-slate-800 transition cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4 text-xs">
+              {/* Trigger Phrase */}
+              <div className="p-3 rounded-2xl bg-rose-950/30 border border-rose-500/30">
+                <span className="text-[10px] uppercase tracking-wider text-rose-300 font-bold block">
+                  Secret Trigger Spoken
+                </span>
+                <p className="text-sm font-bold text-white mt-0.5">
+                  "{selectedIncident.triggerText}"
+                </p>
+                <span className="text-[10px] text-slate-400 block mt-1">
+                  Acoustic Level: {selectedIncident.acousticLevel} dB • Location: {selectedIncident.location?.address || `${selectedIncident.location?.lat?.toFixed(5)}, ${selectedIncident.location?.lng?.toFixed(5)}`}
+                </span>
+              </div>
+
+              {/* What Was Spoken (Transcripts) */}
+              <div>
+                <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1.5">
+                  🎙️ What Was Spoken (Conversation Log)
+                </span>
+                <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1 bg-slate-950/70 p-2.5 rounded-2xl border border-slate-800">
+                  {transcripts.length === 0 ? (
+                    <p className="text-slate-500 text-[11px] italic">
+                      Trigger spoken: "{selectedIncident.triggerText}"
+                    </p>
+                  ) : (
+                    transcripts.slice(-6).map((t) => (
+                      <div key={t.id} className="text-[11px] text-slate-300 border-b border-slate-800/60 pb-1 last:border-none">
+                        <span className="font-mono text-[9px] text-slate-500 mr-1.5">[{t.timestamp}]</span>
+                        <span className={t.isThreat ? 'text-rose-300 font-semibold' : 'text-slate-200'}>
+                          "{t.text}"
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {/* Recorded Audio Clip */}
+              <div>
+                <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1.5">
+                  🔊 Recorded Audio Evidence ({evidenceClips.length} Saved)
+                </span>
+                {evidenceClips.length === 0 ? (
+                  <p className="text-[11px] text-slate-500 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+                    No audio clip recorded yet for this trigger.
+                  </p>
+                ) : (
+                  <div className="p-3 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="truncate">
+                        <span className="font-bold text-slate-100 block truncate">{evidenceClips[0].title}</span>
+                        <span className="text-[10px] text-emerald-400 font-mono">
+                          {evidenceClips[0].time} ({evidenceClips[0].duration}) • SHA-256: {evidenceClips[0].sha256Prefix}...
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handlePlayClip(evidenceClips[0])}
+                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-[11px] flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        {isPlayingClip === evidenceClips[0].id ? (
+                          <><Pause className="w-3.5 h-3.5" /> Pause</>
+                        ) : (
+                          <><Play className="w-3.5 h-3.5" /> Play</>
+                        )}
+                      </button>
+                    </div>
+                    {evidenceClips[0].audioUrl && (
+                      <audio controls src={evidenceClips[0].audioUrl} preload="auto" className="w-full h-8 rounded-lg" />
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Bottom Quick Actions */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                <a
+                  href={`https://maps.google.com/?q=${selectedIncident.location?.lat || currentLocation.lat},${selectedIncident.location?.lng || currentLocation.lng}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-semibold text-[11px]"
+                >
+                  📍 Open Google Maps
+                </a>
+                <a
+                  href={emergencyWaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 bg-[#25D366] hover:bg-[#20ba59] text-white rounded-xl font-bold text-[11px] flex items-center gap-1"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 fill-current" />
+                  <span>Send on WhatsApp</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedIncident(null);
+                    setShowLegalModal(true);
+                  }}
+                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-[11px] cursor-pointer"
+                >
+                  🛡️ Legal Certificate
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

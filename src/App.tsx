@@ -149,17 +149,10 @@ export function App() {
   );
 
   // Transcripts & Incident Logs per User
-  const [transcripts, setTranscripts] = useState<TranscriptItem[]>([
-    {
-      id: 'init-1',
-      timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }),
-      text: 'Auto me baith gayi hoon, ghar nikal rahi hoon.',
-      isThreat: false,
-      threatKeywords: [],
-      confidence: 0.94,
-      speaker: 'user',
-    },
-  ]);
+  const [transcripts, setTranscripts] = useState<TranscriptItem[]>(() => {
+    const saved = storageService.getTranscripts(currentUser?.id || 'guest');
+    return saved.length > 0 ? saved : [];
+  });
 
   const [incidentLogs, setIncidentLogs] = useState<IncidentLog[]>(() =>
     storageService.getIncidents(currentUser?.id || 'guest')
@@ -167,6 +160,11 @@ export function App() {
   const [evidenceClips, setEvidenceClips] = useState<EvidenceClip[]>(() =>
     storageService.getEvidenceClips(currentUser?.id || 'guest')
   );
+
+  // Persist transcripts whenever they update
+  useEffect(() => {
+    storageService.saveTranscripts(currentUser?.id || 'guest', transcripts);
+  }, [transcripts, currentUser]);
 
   // Pre-buffer 15-second countdown timer
   const preBufferIntervalRef = useRef<number | null>(null);
@@ -186,13 +184,15 @@ export function App() {
       setSafePin(currentUser.safePin);
       setTrustedContacts(currentUser.trustedContacts);
 
-      // Load persistent incident & audio history for this user
+      // Load persistent incident, audio & transcript history for this user
       setIncidentLogs(storageService.getIncidents(currentUser.id));
       setEvidenceClips(storageService.getEvidenceClips(currentUser.id));
+      setTranscripts(storageService.getTranscripts(currentUser.id));
     } else {
       // Load guest history & prompt Sign Up / Log In
       setIncidentLogs(storageService.getIncidents('guest'));
       setEvidenceClips(storageService.getEvidenceClips('guest'));
+      setTranscripts(storageService.getTranscripts('guest'));
       setIsAuthModalOpen(true);
     }
   }, [currentUser]);

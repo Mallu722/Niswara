@@ -1,9 +1,10 @@
-import type { EvidenceClip, IncidentLog, LanguageCode, TrustedContact, UserProfile } from '../types';
+import type { EvidenceClip, IncidentLog, LanguageCode, TranscriptItem, TrustedContact, UserProfile } from '../types';
 
 const USERS_STORAGE_KEY = 'niswara_users_v1';
 const CURRENT_USER_KEY = 'niswara_current_user_id_v1';
 const INCIDENTS_KEY_PREFIX = 'niswara_incidents_';
 const EVIDENCE_KEY_PREFIX = 'niswara_evidence_';
+const TRANSCRIPTS_KEY_PREFIX = 'niswara_transcripts_';
 
 // Pure User-Driven Authentication Storage (Zero hardcoded or pre-seeded users)
 class StorageService {
@@ -268,6 +269,26 @@ class StorageService {
       }
     } catch {
       // Ignore serialization failures
+    }
+  }
+
+  // PERSISTENT SPOKEN TRANSCRIPTS PER USER (survives reload)
+  getTranscripts(userId: string): TranscriptItem[] {
+    try {
+      const raw = localStorage.getItem(`${TRANSCRIPTS_KEY_PREFIX}${userId}`);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as TranscriptItem[];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  saveTranscripts(userId: string, items: TranscriptItem[]): void {
+    try {
+      localStorage.setItem(`${TRANSCRIPTS_KEY_PREFIX}${userId}`, JSON.stringify(items.slice(-30)));
+    } catch {
+      // Ignore quota errors
     }
   }
 }
