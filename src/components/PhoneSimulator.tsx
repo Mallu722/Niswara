@@ -448,7 +448,7 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
       </div>
 
       {/* Realistic Mobile Device Frame */}
-      <div className="relative w-full max-w-[340px] h-[640px] bg-[#030712] rounded-[44px] p-3 shadow-2xl border-4 border-slate-800 ring-1 ring-slate-700/50 flex flex-col justify-between overflow-hidden">
+      <div className="phone-oled-frame relative w-full max-w-[340px] h-[640px] bg-[#030712] rounded-[44px] p-3 shadow-2xl border-4 border-slate-800 ring-1 ring-slate-700/50 flex flex-col justify-between overflow-hidden">
         {/* Phone Notch & Sensor Bar */}
         <div className="absolute top-2 left-1/2 -translate-x-1/2 w-32 h-5 bg-black rounded-b-xl z-30 flex items-center justify-center gap-2">
           <div className="w-2.5 h-2.5 rounded-full bg-slate-900 border border-slate-800"></div>

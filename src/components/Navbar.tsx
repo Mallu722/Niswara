@@ -12,7 +12,7 @@ interface NavbarProps {
   onOpenIceQr?: () => void;
   onOpenDpdp?: () => void;
   onSelectFamilyDashboard?: () => void;
-  theme?: 'NIGHT_OLED' | 'DARK_MIDNIGHT';
+  theme?: 'NIGHT_OLED' | 'LIGHT_CLEAN';
   onToggleTheme?: () => void;
 }
 
@@ -84,22 +84,22 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Right Actions: Theme Mode Toggle & User Profile */}
         <div className="flex items-center gap-2.5">
-          {/* Theme Mode Toggle (Night Mode OLED vs Dark Mode Midnight) */}
+          {/* Theme Mode Toggle (Light Mode vs Dark Mode) */}
           {onToggleTheme && (
             <button
               type="button"
               onClick={onToggleTheme}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold text-slate-200 hover:text-white transition cursor-pointer shadow-md"
-              title="Toggle between Night Mode (OLED Pure Black) and Dark Mode (Midnight Navy)"
+              title="Switch between Light Mode and Dark Mode"
             >
               {theme === 'NIGHT_OLED' ? (
                 <>
-                  <Moon className="w-3.5 h-3.5 text-purple-400 fill-current" />
-                  <span className="hidden sm:inline">Night Mode</span>
+                  <Sun className="w-3.5 h-3.5 text-amber-400 fill-current" />
+                  <span className="hidden sm:inline">Light Mode</span>
                 </>
               ) : (
                 <>
-                  <Sun className="w-3.5 h-3.5 text-amber-400 fill-current" />
+                  <Moon className="w-3.5 h-3.5 text-purple-400 fill-current" />
                   <span className="hidden sm:inline">Dark Mode</span>
                 </>
               )}

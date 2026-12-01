@@ -146,6 +146,78 @@
 }
 
 /* ══════════════════════════════════════════════════════════
+   LIGHT MODE THEME (Clean, High-Contrast Safety Palette)
+   ══════════════════════════════════════════════════════════ */
+.theme-light {
+  background: linear-gradient(180deg, #F8FAFC 0%, #FFF1F2 45%, #F8FAFC 100%);
+  color: #0F172A;
+}
+
+.theme-light header {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  border-bottom-color: #E2E8F0 !important;
+}
+
+.theme-light header nav {
+  background-color: #F1F5F9 !important;
+  border-color: #E2E8F0 !important;
+}
+
+.theme-light .glass-panel,
+.theme-light .glass-card {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-color: #E2E8F0 !important;
+  box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.08) !important;
+}
+
+.theme-light h1,
+.theme-light h2,
+.theme-light h3,
+.theme-light h4 {
+  color: #0F172A;
+}
+
+.theme-light .text-white {
+  color: #0F172A;
+}
+
+.theme-light .text-slate-100,
+.theme-light .text-slate-200 {
+  color: #1E293B;
+}
+
+.theme-light .text-slate-300,
+.theme-light .text-slate-400 {
+  color: #475569;
+}
+
+.theme-light .bg-slate-900\/90,
+.theme-light .bg-slate-900\/80,
+.theme-light .bg-slate-900\/70,
+.theme-light .bg-slate-900\/60,
+.theme-light .bg-slate-950 {
+  background-color: #FFFFFF;
+  border-color: #E2E8F0;
+}
+
+.theme-light footer {
+  background-color: #F1F5F9 !important;
+  border-top-color: #E2E8F0 !important;
+}
+
+/* Keep the Phone Simulator OLED screen authentic & dark in both themes */
+.theme-light .phone-oled-frame,
+.theme-light .phone-oled-frame .text-white {
+  color: #FFFFFF !important;
+}
+
+.theme-light .phone-oled-frame .text-slate-100,
+.theme-light .phone-oled-frame .text-slate-200,
+.theme-light .phone-oled-frame .text-slate-300 {
+  color: #E2E8F0 !important;
+}
+
+/* ══════════════════════════════════════════════════════════
    BSA 2023 Sec 63(4) Evidence Certificate — Print Styles
    Renders a clean, court-ready document when printed / saved as PDF
    ══════════════════════════════════════════════════════════ */

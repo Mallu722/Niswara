@@ -62,7 +62,6 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   trustedContacts,
   latestDispatchReport,
   recordingCountdown,
-  aiSuggestions,
   autoPlayingClipId,
   audioPlayBlocked,
   postRecordingWhatsAppReady,
@@ -134,61 +133,6 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
   const targetPhoneForWa = firstContact?.phone ? firstContact.phone.replace(/[^0-9]/g, '') : '919823100000';
   const phoneForWaFormatted = targetPhoneForWa.length === 10 ? `91${targetPhoneForWa}` : targetPhoneForWa;
   const emergencyWaUrl = (window as unknown as Record<string, string>).__niswaraWaLink || `https://wa.me/${phoneForWaFormatted}?text=${encodeURIComponent(`🚨 NISWARA EMERGENCY SOS ALERT 🚨\n\n${currentUser?.name || 'Protected User'} needs IMMEDIATE help!\n\n📍 Location: ${currentLocation.address || `${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}`}\n🗺️ Live Maps: https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}\n🩸 Blood Group: ${currentUser?.bloodGroup || 'B+'}\n\nCall 112 ERSS immediately!`)}`;
-
-  const activeSuggestions: AiEmergencySuggestion[] = aiSuggestions && aiSuggestions.length > 0
-    ? aiSuggestions
-    : [
-        {
-          id: 'sug-1',
-          category: 'WHATSAPP',
-          title: 'Auto-Dispatch WhatsApp Alert to Parents',
-          description: `Live GPS (${currentLocation.lat.toFixed(4)}, ${currentLocation.lng.toFixed(4)}) & medical tag (${currentUser?.bloodGroup || 'B+'}) dispatched to ${firstContact?.name || 'Emergency Contact'}.`,
-          actionLabel: 'Open WhatsApp Chat',
-          badge: '⚡ Auto-Dispatched',
-          badgeColor: 'bg-emerald-500 text-white',
-          link: emergencyWaUrl,
-          isAutoDispatched: true,
-        },
-        {
-          id: 'sug-2',
-          category: 'POLICE_112',
-          title: 'National ERSS-112 Emergency Police Control',
-          description: 'MHA Unified 112 Police, PCR Van & Women Helpline packet generated with live location.',
-          actionLabel: 'Call 112 ERSS Police',
-          badge: 'Priority 1 SOS',
-          badgeColor: 'bg-red-600 text-white',
-          link: 'tel:112',
-        },
-        {
-          id: 'sug-3',
-          category: 'AUDIO_FORENSIC',
-          title: '30s Tamper-Proof Ambient Audio Stream',
-          description: 'Post-trigger ambient conversation recorded with NIST SHA-256 digital seal under BSA Sec. 63(4).',
-          actionLabel: 'Listen to 30s Audio',
-          badge: 'Court Admissible',
-          badgeColor: 'bg-blue-600 text-white',
-          isAutoDispatched: true,
-        },
-        {
-          id: 'sug-4',
-          category: 'SAFE_ZONE',
-          title: 'Nearest Verified Safe Zone & Police Chowki',
-          description: `Safe haven identified ~650m from live GPS coordinates. Secure navigation route active.`,
-          actionLabel: 'Navigate Safe Route',
-          badge: 'GPS Locked',
-          badgeColor: 'bg-amber-500 text-slate-950',
-          link: `https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}`,
-        },
-        {
-          id: 'sug-5',
-          category: 'STEALTH',
-          title: 'Silent Camouflage & Personal Protection Protocol',
-          description: 'Keep smartphone dark and in pocket. Do not provoke attacker. Location is silently transmitted.',
-          actionLabel: 'Stealth Shield Active',
-          badge: 'Zero-Sound',
-          badgeColor: 'bg-purple-600 text-white',
-        },
-      ];
 
   // Compute live cryptographic certificate whenever emergency triggers
   useEffect(() => {
@@ -483,116 +427,68 @@ export const FamilyDashboard: React.FC<FamilyDashboardProps> = ({
         </div>
       )}
 
-      {/* WISPR FLOW AI VOICE TRIGGER ANALYSIS & AUTOMATIC ACTION SUGGESTIONS */}
+      {/* COMPACT EMERGENCY QUICK ACTION BAR (Replaces bulky 5-card grid) */}
       {isEmergency && (
-        <div className="mb-4 p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-purple-950/90 via-slate-900 to-rose-950/80 border-2 border-purple-500/60 shadow-2xl animate-fade-in-up">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-purple-500/30">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-purple-600 via-rose-500 to-amber-500 flex items-center justify-center text-white shadow-lg shadow-purple-950/50 animate-pulse shrink-0">
-                <Sparkles className="w-5 h-5 fill-current" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-pink-200 to-amber-200 uppercase tracking-widest">
-                    ⚡ Wispr Flow AI Voice Trigger Analysis
-                  </span>
-                  <span className="text-[10px] font-bold bg-red-600 text-white px-2 py-0.5 rounded-full animate-ping">
-                    CRITICAL DISTRESS
-                  </span>
-                  <span className="text-[10px] font-mono bg-purple-900/80 text-purple-200 border border-purple-500/40 px-2 py-0.5 rounded-lg">
-                    Confidence: {Math.round((latestIncident?.confidenceScore || 0.98) * 100)}%
-                  </span>
-                </div>
-                <p className="text-xs text-purple-200 mt-1">
-                  Trigger Word Analyzed: <strong className="text-white">"{latestIncident?.triggerText || currentUser?.secretPhrase || 'Covert Voice Phrase'}"</strong> • Classification: <strong className="text-amber-300">Code Red Distress Detected</strong>
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="text-[11px] font-bold text-emerald-400 bg-emerald-950/80 border border-emerald-500/40 px-2.5 py-1 rounded-xl flex items-center gap-1.5 shadow-sm">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                <span>5 Auto-Suggestions Dispatched</span>
-              </span>
-            </div>
+        <div className="mb-3 px-3.5 py-2.5 rounded-2xl bg-slate-900/90 border border-rose-500/40 shadow-lg animate-fade-in-up flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping shrink-0" />
+            <span className="font-bold text-rose-300">Trigger Detected:</span>
+            <span className="font-semibold text-white truncate max-w-[180px]">
+              "{latestIncident?.triggerText || currentUser?.secretPhrase || 'Covert Phrase'}"
+            </span>
           </div>
-
-          {/* Grid of Auto-Action Suggestions */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 mt-3">
-            {activeSuggestions.map((sug) => (
-              <div
-                key={sug.id}
-                className="p-3 rounded-2xl bg-slate-950/90 border border-purple-500/30 hover:border-purple-400/60 transition flex flex-col justify-between gap-2.5 shadow-lg"
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <a
+              href={emergencyWaUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 bg-[#25D366] hover:bg-[#20ba59] text-white font-bold text-[11px] rounded-xl flex items-center gap-1.5 shadow transition hover:scale-105"
+            >
+              <MessageCircle className="w-3.5 h-3.5 fill-current" />
+              <span>WhatsApp SOS</span>
+            </a>
+            <a
+              href="tel:112"
+              className="px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white font-bold text-[11px] rounded-xl flex items-center gap-1.5 shadow transition hover:scale-105"
+            >
+              <Phone className="w-3.5 h-3.5 fill-current" />
+              <span>Call 112</span>
+            </a>
+            {evidenceClips[0] && (
+              <button
+                type="button"
+                onClick={() => handlePlayClip(evidenceClips[0])}
+                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-[11px] rounded-xl flex items-center gap-1.5 shadow transition hover:scale-105 cursor-pointer"
               >
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${sug.badgeColor || 'bg-purple-900/80 text-purple-200'}`}>
-                      {sug.badge}
-                    </span>
-                    {sug.isAutoDispatched && (
-                      <span className="text-[9px] text-emerald-400 font-mono flex items-center gap-1 font-bold">
-                        <CheckCircle2 className="w-3 h-3" /> Auto-Fired
-                      </span>
-                    )}
-                  </div>
-                  <h4 className="font-bold text-slate-100 text-xs mt-1">{sug.title}</h4>
-                  <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-                    {sug.description}
-                  </p>
-                </div>
-
-                <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between">
-                  {sug.category === 'WHATSAPP' && (
-                    <a
-                      href={sug.link || emergencyWaUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full py-1.5 px-3 bg-[#25D366] hover:bg-[#20ba59] text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-md shadow-emerald-950/50 transition hover:scale-102"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5 fill-current" />
-                      <span>{sug.actionLabel}</span>
-                    </a>
-                  )}
-                  {sug.category === 'POLICE_112' && (
-                    <a
-                      href="tel:112"
-                      className="w-full py-1.5 px-3 bg-red-600 hover:bg-red-500 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-md shadow-red-950/50 transition hover:scale-102"
-                    >
-                      <Phone className="w-3.5 h-3.5 fill-current" />
-                      <span>{sug.actionLabel}</span>
-                    </a>
-                  )}
-                  {sug.category === 'AUDIO_FORENSIC' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (evidenceClips[0]) handlePlayClip(evidenceClips[0]);
-                      }}
-                      className="w-full py-1.5 px-3 bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-md shadow-blue-950/50 transition hover:scale-102 cursor-pointer"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>{sug.actionLabel}</span>
-                    </button>
-                  )}
-                  {sug.category === 'SAFE_ZONE' && (
-                    <a
-                      href={sug.link || `https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full py-1.5 px-3 bg-amber-600 hover:bg-amber-500 text-slate-950 font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-md transition hover:scale-102"
-                    >
-                      <Car className="w-3.5 h-3.5" />
-                      <span>{sug.actionLabel}</span>
-                    </a>
-                  )}
-                  {sug.category === 'STEALTH' && (
-                    <div className="w-full py-1.5 px-3 bg-slate-900 border border-purple-500/30 text-purple-300 font-bold text-xs rounded-xl text-center">
-                      <span>🛡️ Stealth Guard Active</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Play Audio</span>
+              </button>
+            )}
+            <a
+              href={`https://maps.google.com/?q=${currentLocation.lat},${currentLocation.lng}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] rounded-xl flex items-center gap-1.5 shadow transition hover:scale-105"
+            >
+              <Car className="w-3.5 h-3.5" />
+              <span>Safe Route</span>
+            </a>
           </div>
+        </div>
+      )}
+
+      {/* LAST TRIGGER HISTORY STRIP (Persisted across reload & visible after 1-min popup stops) */}
+      {!isEmergency && latestIncident && (
+        <div className="mb-3 px-3.5 py-2 rounded-2xl bg-slate-900/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <Clock className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+            <span className="font-semibold text-slate-300">Last Trigger:</span>
+            <span className="font-bold text-white">"{latestIncident.triggerText}"</span>
+            <span className="text-[10px] font-mono text-slate-400">({latestIncident.timestamp})</span>
+          </div>
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+            {incidentLogs.length} Saved {incidentLogs.length === 1 ? 'Event' : 'Events'}
+          </span>
         </div>
       )}
 

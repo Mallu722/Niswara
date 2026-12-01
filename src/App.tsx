@@ -58,13 +58,14 @@ export function App() {
   const [isBsaModalOpen, setIsBsaModalOpen] = useState(false);
   const [isTourModalOpen, setIsTourModalOpen] = useState(false);
   const [isIceQrModalOpen, setIsIceQrModalOpen] = useState(false);
-  const [theme, setTheme] = useState<'NIGHT_OLED' | 'DARK_MIDNIGHT'>(() => {
-    return (localStorage.getItem('niswara_theme') as 'NIGHT_OLED' | 'DARK_MIDNIGHT') || 'NIGHT_OLED';
+  const [theme, setTheme] = useState<'NIGHT_OLED' | 'LIGHT_CLEAN'>(() => {
+    const saved = localStorage.getItem('niswara_theme');
+    return saved === 'LIGHT_CLEAN' ? 'LIGHT_CLEAN' : 'NIGHT_OLED';
   });
 
   const handleToggleTheme = () => {
     setTheme((prev) => {
-      const next = prev === 'NIGHT_OLED' ? 'DARK_MIDNIGHT' : 'NIGHT_OLED';
+      const next = prev === 'NIGHT_OLED' ? 'LIGHT_CLEAN' : 'NIGHT_OLED';
       localStorage.setItem('niswara_theme', next);
       return next;
     });
@@ -160,27 +161,17 @@ export function App() {
     },
   ]);
 
-  const [incidentLogs, setIncidentLogs] = useState<IncidentLog[]>([]);
-  const [evidenceClips, setEvidenceClips] = useState<EvidenceClip[]>(() => {
-    const initBlob = audioEngine.generateSyntheticEvidenceBlob(5);
-    const audioUrl = typeof window !== 'undefined' ? URL.createObjectURL(initBlob) : '';
-    return [
-      {
-        id: 'clip-init',
-        title: 'Evidence Clip #1 (Audio Stream)',
-        duration: '0:05',
-        time: 'Just now',
-        timestamp: Date.now(),
-        sha256Prefix: 'a7f3e829bc14',
-        audioBlob: initBlob,
-        audioUrl,
-        transcriptSnippet: 'Voice trigger active',
-      },
-    ];
-  });
+  const [incidentLogs, setIncidentLogs] = useState<IncidentLog[]>(() =>
+    storageService.getIncidents(currentUser?.id || 'guest')
+  );
+  const [evidenceClips, setEvidenceClips] = useState<EvidenceClip[]>(() =>
+    storageService.getEvidenceClips(currentUser?.id || 'guest')
+  );
 
   // Pre-buffer 15-second countdown timer
   const preBufferIntervalRef = useRef<number | null>(null);
+  // 1-minute popup auto-stop timer
+  const popupAutoStopRef = useRef<number | null>(null);
   // Wake Lock API ref (keeps screen on while armed — critical for real use)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const wakeLockRef = useRef<any>(null);
@@ -195,11 +186,13 @@ export function App() {
       setSafePin(currentUser.safePin);
       setTrustedContacts(currentUser.trustedContacts);
 
-      // Load persistent incident history for this user
-      const userIncidents = storageService.getIncidents(currentUser.id);
-      setIncidentLogs(userIncidents);
+      // Load persistent incident & audio history for this user
+      setIncidentLogs(storageService.getIncidents(currentUser.id));
+      setEvidenceClips(storageService.getEvidenceClips(currentUser.id));
     } else {
-      // First-time or logged-out visitor: prompt to Sign Up / Log In
+      // Load guest history & prompt Sign Up / Log In
+      setIncidentLogs(storageService.getIncidents('guest'));
+      setEvidenceClips(storageService.getEvidenceClips('guest'));
       setIsAuthModalOpen(true);
     }
   }, [currentUser]);
@@ -421,6 +414,7 @@ export function App() {
       };
 
       setEvidenceClips((prev) => [newClip, ...prev.slice(0, 9)]);
+      storageService.saveEvidenceClip(currentUser?.id || 'guest', newClip, blob);
 
       // AUTOMATIC PLAYBACK: Immediately play the 30s audio evidence so user/responders hear it automatically!
       setAutoPlayingClipId(newClip.id);
@@ -771,6 +765,19 @@ export function App() {
     const updatedList = storageService.saveIncident(newLog);
     setIncidentLogs(updatedList);
     apiClient.saveIncident(newLog as unknown as Record<string, unknown>);
+
+    // Automatically stop the popping/pulsing emergency banners after 1 minute (60s),
+    // while keeping trigger history & recorded audio clips preserved in dashboard!
+    if (popupAutoStopRef.current) {
+      clearTimeout(popupAutoStopRef.current);
+    }
+    popupAutoStopRef.current = window.setTimeout(() => {
+      setActiveDispatchAlert(null);
+      setLatestDispatchReport(null);
+      setPostRecordingWhatsAppReady(null);
+      setShieldState((curr) => (curr === 'EMERGENCY_TRIGGERED' ? 'ARMED_CAMOUFLAGE' : curr));
+      popupAutoStopRef.current = null;
+    }, 60000);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shieldState, currentUser, currentLocation, currentDb, secretPhrase]);
 
@@ -842,10 +849,11 @@ export function App() {
 
   return (
     <div
+      data-theme={theme === 'LIGHT_CLEAN' ? 'light' : 'dark'}
       className={`min-h-screen flex flex-col transition-colors duration-500 ${
-        theme === 'NIGHT_OLED'
-          ? 'bg-[#030408] text-slate-100 selection:bg-rose-500/30 selection:text-rose-200'
-          : 'bg-[#0B0F19] text-gray-100 selection:bg-purple-500/30 selection:text-purple-200'
+        theme === 'LIGHT_CLEAN'
+          ? 'theme-light bg-[#F8FAFC] text-slate-900 selection:bg-rose-500/20 selection:text-rose-800'
+          : 'bg-[#030408] text-slate-100 selection:bg-rose-500/30 selection:text-rose-200'
       }`}
     >
       {/* Top Navigation Bar with User Profile */}

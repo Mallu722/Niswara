@@ -1,8 +1,9 @@
-import type { IncidentLog, LanguageCode, TrustedContact, UserProfile } from '../types';
+import type { EvidenceClip, IncidentLog, LanguageCode, TrustedContact, UserProfile } from '../types';
 
 const USERS_STORAGE_KEY = 'niswara_users_v1';
 const CURRENT_USER_KEY = 'niswara_current_user_id_v1';
 const INCIDENTS_KEY_PREFIX = 'niswara_incidents_';
+const EVIDENCE_KEY_PREFIX = 'niswara_evidence_';
 
 // Pure User-Driven Authentication Storage (Zero hardcoded or pre-seeded users)
 class StorageService {
@@ -215,6 +216,59 @@ class StorageService {
 
   clearIncidents(userId: string): void {
     localStorage.removeItem(`${INCIDENTS_KEY_PREFIX}${userId}`);
+  }
+
+  // PERSISTENT AUDIO EVIDENCE CLIPS PER USER (survives reload)
+  getEvidenceClips(userId: string): EvidenceClip[] {
+    try {
+      const raw = localStorage.getItem(`${EVIDENCE_KEY_PREFIX}${userId}`);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as EvidenceClip[];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async saveEvidenceClip(userId: string, clip: EvidenceClip, blob?: Blob): Promise<void> {
+    try {
+      let persistentUrl = clip.audioUrl || '';
+      if (blob) {
+        persistentUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(blob);
+        });
+      }
+
+      const storableClip: EvidenceClip = {
+        id: clip.id,
+        title: clip.title,
+        duration: clip.duration,
+        time: clip.time,
+        timestamp: clip.timestamp,
+        sha256Prefix: clip.sha256Prefix,
+        audioUrl: persistentUrl,
+        transcriptSnippet: clip.transcriptSnippet,
+      };
+
+      const existing = this.getEvidenceClips(userId);
+      const updated = [storableClip, ...existing.filter((c) => c.id !== storableClip.id)].slice(0, 4);
+
+      try {
+        localStorage.setItem(`${EVIDENCE_KEY_PREFIX}${userId}`, JSON.stringify(updated));
+      } catch {
+        // If quota exceeded due to large audio, keep just the newest 2 clips
+        try {
+          localStorage.setItem(`${EVIDENCE_KEY_PREFIX}${userId}`, JSON.stringify(updated.slice(0, 2)));
+        } catch {
+          // Ignore storage quota errors silently
+        }
+      }
+    } catch {
+      // Ignore serialization failures
+    }
   }
 }
 
